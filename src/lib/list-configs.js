@@ -93,7 +93,7 @@ export const websiteList = {
   defaultDirection: "asc",
   search: ["name", "domain"],
   filters: {
-    status: enumFilter("Status", ["active", "archived", "all"], undefined, "active"),
+    status: enumFilter("Status", ["active", "archived", "all", "wordpress"], undefined, "active"),
     niche: uuidFilter("Niche", "niche_id"),
     language: enumFilter("Language", ["all", "en", "ar"], "language"),
     problem: enumFilter("Needs attention", ["all", "budget", "traffic"], undefined),

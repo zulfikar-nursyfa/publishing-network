@@ -114,6 +114,20 @@ async function runSlot(db, websiteId, slotAt, deadline) {
 }
 
 /**
+ * Only claimed slots count toward the cap. An already finished slot claims nothing, so it must not
+ * take a place, or the first websites would starve the rest for the whole slot window.
+ */
+export async function runSlots(work, run, deadline) {
+  const slots = [];
+  for (const slot of work) {
+    if (slots.length >= MAX_PER_RUN || Date.now() >= deadline) break;
+    const result = await run(slot);
+    if (result) slots.push(result);
+  }
+  return slots;
+}
+
+/**
  * Explicit schedules were chosen by a person and retain the manual-publishing pause exception. A failed
  * scheduled article is retried by the website's next publishing slot, not here.
  */
@@ -171,12 +185,7 @@ export async function runScheduler(now = new Date()) {
       work.set(`${site.id}/${slotAt}`, { website_id: site.id, slot_at: slotAt });
     }
   }
-  const slots = [];
-  for (const slot of [...work.values()].slice(0, MAX_PER_RUN)) {
-    if (Date.now() >= deadline) break;
-    const result = await runSlot(db, slot.website_id, slot.slot_at, deadline);
-    if (result) slots.push(result);
-  }
+  const slots = await runSlots(work.values(), (slot) => runSlot(db, slot.website_id, slot.slot_at, deadline), deadline);
   const scheduled = await publishScheduled(db, deadline);
   return { slots, scheduled };
 }

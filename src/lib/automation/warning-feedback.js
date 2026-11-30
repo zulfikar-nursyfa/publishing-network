@@ -37,13 +37,24 @@ export function warningItems(warning) {
 export const replayWarnings = ({ article, evidence, language, kind, today }) =>
   textWarnings(article, evidence, { language, kind, today: new Date(today) });
 
+/** The reader-facing fields the text checks read, as a job keeps them (state.draft, state.checked_article). */
+export const checkedArticle = (article) =>
+  Object.fromEntries(ARTICLE_FIELDS.map((field) => [field, article[field] ?? ""]));
+
 /**
- * `article` as the re-check reads it (body as plain text); `evidence` the pages the last check read.
+ * The text a job's current warnings were computed on: the last re-check's, else the AI draft's. `saved` (the
+ * article now, body as plain text) only for jobs re-checked before checked_article was kept.
+ */
+export const warnedArticle = (state, saved) =>
+  state.checked_article ?? (state.checked_evidence ? saved : (state.draft ?? saved)) ?? {};
+
+/**
+ * `article` as the checks read it (body as plain text); `evidence` the pages the last check read.
  * `today` is when the job last ran, for the weekday check.
  */
 export function warningSnapshot({ warning, article, evidence, language, kind, today }) {
   const snapshot = {
-    article: Object.fromEntries(ARTICLE_FIELDS.map((field) => [field, article[field] ?? ""])),
+    article: checkedArticle(article),
     evidence: evidence.map(({ url, text }) => ({ url, text })),
     language,
     kind,

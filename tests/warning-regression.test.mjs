@@ -3,7 +3,13 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { replayWarnings, warningCheck, warningItems, warningSnapshot } from "@/lib/automation/warning-feedback";
+import {
+  replayWarnings,
+  warnedArticle,
+  warningCheck,
+  warningItems,
+  warningSnapshot,
+} from "@/lib/automation/warning-feedback";
 
 const dir = new URL("./fixtures/warning-cases/", import.meta.url);
 const fixtures = readdirSync(dir)
@@ -38,6 +44,17 @@ test("a verdict's snapshot replays the warning it was given for", () => {
   assert.deepEqual(Object.keys(saved.article), ["title", "excerpt", "body", "seo_title", "meta_description"]);
   assert.deepEqual(saved.evidence, [{ url: "https://news.example.test/a", text: "Rents rose sharply." }]);
   assert.equal(warningSnapshot({ ...snapshot, warning: "AI verification did not pass" }).reproduces, false);
+});
+
+test("a mark uses the text its warning was computed on, not later edits", () => {
+  const draft = { title: "AI draft" };
+  const checked = { title: "Re-checked" };
+  const saved = { title: "Edited since" };
+  assert.equal(warnedArticle({ draft, checked_article: checked, checked_evidence: [] }, saved), checked);
+  assert.equal(warnedArticle({ draft }, saved), draft);
+  // Re-checked before checked_article was kept: the saved article is the best guess.
+  assert.equal(warnedArticle({ draft, checked_evidence: [] }, saved), saved);
+  assert.deepEqual(warnedArticle({}, null), {});
 });
 
 test("reviewed warnings: false alarms stay gone, real problems stay found", (t) => {

@@ -31,10 +31,11 @@ export default function ReviewingPage() {
             the saved text, replaces the old AI verification warnings and adds an AI image if the article still has
             none.
             <span className="mt-2 block">
-              Mark each warning <strong>False alarm</strong> or <strong>Real problem</strong> on the job, with a note
-              when only part of it is wrong (&quot;20 is in the source as twenty; 90 is a real conversion&quot;). Mark
-              before you edit, so the checker&apos;s fix can be tested against the text the warning was about. Marks
-              build the checker&apos;s test set; they do not change what needs review or let an article skip it.
+              Mark each warning <strong>Warning was right</strong> or <strong>Warning was wrong</strong>, on the
+              article or its job, with a note when only part of it is wrong (&quot;20 is in the source as twenty; 90
+              is a real conversion&quot;). You can mark before or after editing: the mark is saved with the text the
+              warning was about. Marks build the checker&apos;s test set; they do not change what needs review or let
+              an article skip it.
             </span>
           </Step>
           <Step title="Save the finished version">

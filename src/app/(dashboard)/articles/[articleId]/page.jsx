@@ -265,8 +265,8 @@ export default async function ArticlePage({ params, searchParams }) {
                 <ChevronDown className="ms-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
               </summary>
               <p className="mt-3 mb-4 text-sm text-muted-foreground">
-                Mark each as a false alarm or a real problem before you edit, to improve the checker. Marks do not
-                change what needs review.
+                Mark whether each warning was right or wrong, before or after editing, to improve the checker. Marks do
+                not change what needs review.
               </p>
               <WarningList jobId={draftJob.id} warnings={warnings} feedback={feedback} />
             </details>

@@ -7,7 +7,7 @@ import { recordAudit } from "@/lib/audit";
 import { requireAdmin, requireUser, requireWebsite } from "@/lib/auth";
 import { networkKindFor } from "@/lib/automation/drafting/context";
 import { isFetchableUrl } from "@/lib/automation/evidence";
-import { VERDICTS, warningCheck, warningSnapshot } from "@/lib/automation/warning-feedback";
+import { VERDICTS, warnedArticle, warningCheck, warningSnapshot } from "@/lib/automation/warning-feedback";
 import { bodyText } from "@/lib/publishing/content";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -253,8 +253,8 @@ export async function markWarning(jobId, _prev, formData) {
     if (websiteError) return { error: websiteError.message };
     const snapshot = warningSnapshot({
       warning,
-      // The saved article as a re-check reads it; without one, the AI draft the warnings came from.
-      article: article ? { ...article, body: bodyText(article.body) } : (job.state.draft ?? {}),
+      // The text the warning was computed on, so marking after editing still replays it.
+      article: warnedArticle(job.state, article && { ...article, body: bodyText(article.body) }),
       evidence: job.state.checked_evidence ?? job.state.evidence ?? [],
       language: website.language,
       kind: networkKindFor(website),

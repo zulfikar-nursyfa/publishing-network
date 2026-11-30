@@ -5,17 +5,33 @@ import { RelativeTime } from "@/components/relative-time";
 import { allRows, readList } from "@/lib/lists";
 import { parseListParams, listHref } from "@/lib/list-params";
 import { websiteList } from "@/lib/list-configs";
-import { Archive, ArrowRight, Globe, Plus } from "lucide-react";
-import { Badge, ButtonLink, ConnectionBadge, EmptyState, FilterTabs, PageHeader } from "@/components/ui";
+import { Archive, ArrowRight, ExternalLink, Globe, Plus } from "lucide-react";
+import {
+  Badge,
+  ButtonLink,
+  ConnectionBadge,
+  EmptyState,
+  FilterTabs,
+  PageHeader,
+  Table,
+  Td,
+  Th,
+  linkClass,
+} from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Websites" };
 
+function wordPressUrl(site) {
+  return (site.wp_base_url || `https://${site.domain}`).replace(/\/+$/, "");
+}
+
 export default async function WebsitesPage({ searchParams }) {
   const user = await requireUser();
   const state = parseListParams(await searchParams, websiteList);
   const showArchived = state.status === "archived";
+  const showLinks = state.status === "wordpress";
   const supabase = await createClient();
 
   const [niches, result] = await Promise.all([
@@ -35,7 +51,7 @@ export default async function WebsitesPage({ searchParams }) {
     <>
       <PageHeader
         title="Websites"
-        description={`${result.count ?? 0} ${showArchived ? "archived" : "active"} website${websites?.length === 1 ? "" : "s"} in the network.`}
+        description={`${result.count ?? 0} ${showArchived ? "archived " : showLinks ? "" : "active "}website${websites?.length === 1 ? "" : "s"} in the network.`}
         actions={
           user.isAdmin ? (
             <ButtonLink href="/websites/new">
@@ -48,9 +64,9 @@ export default async function WebsitesPage({ searchParams }) {
 
       <FilterTabs
         active={state.status}
-        items={["active", "archived", "all"].map((key) => ({
+        items={["active", "archived", "all", "wordpress"].map((key) => ({
           key,
-          label: key,
+          label: key === "wordpress" ? "WordPress" : key,
           href: listHref("/websites", state, { status: key }),
         }))}
       />
@@ -79,7 +95,59 @@ export default async function WebsitesPage({ searchParams }) {
           )
         }
       >
-        {websites && websites.length > 0 ? (
+        {websites && websites.length > 0 && showLinks ? (
+          <Table>
+            <thead>
+              <tr>
+                <Th>Website</Th>
+                <Th>Site</Th>
+                <Th>Admin</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {websites.map((site) => {
+                const url = wordPressUrl(site);
+                return (
+                  <tr key={site.id}>
+                    <Td>
+                      <Link href={`/websites/${site.id}`} className={linkClass}>
+                        {site.name}
+                      </Link>
+                      <span className="ml-2 text-xs uppercase text-muted-foreground">{site.language}</span>
+                      {site.archived_at ? (
+                        <Badge tone="red" className="ml-2">
+                          archived
+                        </Badge>
+                      ) : null}
+                    </Td>
+                    <Td>
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`${linkClass} inline-flex items-center gap-1`}
+                      >
+                        {url.replace(/^https?:\/\//, "")}
+                        <ExternalLink className="size-3.5" />
+                      </a>
+                    </Td>
+                    <Td>
+                      <a
+                        href={`${url}/wp-admin/`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`${linkClass} inline-flex items-center gap-1`}
+                      >
+                        wp-admin
+                        <ExternalLink className="size-3.5" />
+                      </a>
+                    </Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
+        ) : websites && websites.length > 0 ? (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
             {websites.map((site) => (
               <Link

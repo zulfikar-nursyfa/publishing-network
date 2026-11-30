@@ -80,7 +80,7 @@ export default function PublishingPage() {
           Open <strong>Last publishing error</strong> on the article. Fix the connection, category or image issue, then
           use <strong>Retry publishing</strong>. Retrying checks for the existing WordPress post before creating one.
           An AI article whose publishing failed is retried at the website&apos;s next publishing times, ahead of other
-          approved articles, up to four attempts in all. That leaves time to fix the cause between attempts. After
+          approved articles, up to five attempts in all. That leaves time to fix the cause between attempts. After
           that it stays in the review queue until someone uses <strong>Retry publishing</strong>. Returning it to draft
           and approving it again gives it its automatic attempts back.
         </p>

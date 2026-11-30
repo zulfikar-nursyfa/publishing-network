@@ -313,7 +313,7 @@ export default async function JobPage({ params, searchParams }) {
             <Card
               icon={TriangleAlert}
               title={`Warnings for the reviewer (${job.state.warnings.length})`}
-              description="These did not stop the draft. They are copied into the article's review note. Mark each as a false alarm or a real problem to improve the checker; marks do not change what needs review."
+              description="These did not stop the draft. They are copied into the article's review note. Mark whether each warning was right or wrong to improve the checker; marks do not change what needs review."
             >
               <WarningList jobId={job.id} warnings={job.state.warnings} feedback={feedback} />
             </Card>

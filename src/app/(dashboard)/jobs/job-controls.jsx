@@ -3,7 +3,7 @@ import { manageDraftJob, markWarning, queueStoryDraft, reconcileAIUsage } from "
 import { Badge, CheckboxLabel, Field, inputClass } from "@/components/ui";
 import { useActionStateWithNotice, SubmitButton } from "@/components/form-controls";
 
-const VERDICT_LABELS = { false_alarm: "False alarm", real_problem: "Real problem" };
+const VERDICT_LABELS = { real_problem: "Warning was right", false_alarm: "Warning was wrong" };
 
 /** A job's reviewer warnings with verdict buttons; `feedback` is warningFeedback's rows. */
 export function WarningList({ jobId, warnings, feedback }) {
@@ -46,7 +46,7 @@ function WarningVerdict({ jobId, warning, feedback }) {
             name="note"
             maxLength={500}
             aria-label="Note for this warning (optional)"
-            placeholder="Note (optional)"
+            placeholder="Why? (optional)"
             className={`${inputClass} sm:max-w-56`}
           />
           {Object.entries(VERDICT_LABELS).map(([verdict, label]) => (

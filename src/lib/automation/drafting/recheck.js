@@ -10,6 +10,7 @@ import {
 } from "../draft-checks";
 import { collectEvidence, pageKey } from "../evidence";
 import { TEXT_WARNINGS, textWarnings } from "../text-checks";
+import { checkedArticle } from "../warning-feedback";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
 import { aiImage, stopsJob } from "./illustrate";
@@ -150,8 +151,9 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
       outlets: outletCount(state.recheck_evidence),
     },
   );
-  // Kept so a reviewer's verdict on a warning can save the pages it came from (warning_feedback).
+  // Kept so a reviewer's verdict on a warning saves the text and pages it came from, even after later edits.
   state.checked_evidence = state.recheck_evidence;
+  state.checked_article = checkedArticle(article);
   delete state.recheck_evidence;
   delete state.recheck_skipped;
   const imageNeeded = context.website.generate_illustrations && !article.hasImage && EDITABLE.includes(article.status);

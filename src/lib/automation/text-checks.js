@@ -3,6 +3,8 @@
  * them. Each returns reviewer warnings and never blocks a draft: a reviewer decides.
  */
 
+import { CURRENCY_CODES, latinDigits, numberPhrases } from "./numbers";
+
 const normalise = (value) => value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 export const words = (value) => normalise(value).match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -13,25 +15,6 @@ const readerText = (article) =>
     .join("\n");
 const sourceText = (evidence) => evidence.map((page) => page.text).join("\n");
 const list = (items) => [...new Set(items)].slice(0, 10).join(", ");
-
-const ARABIC_DIGITS = /[٠-٩۰-۹]/g;
-const CURRENCY_CODES = "AED USD SAR QAR OMR KWD BHD JOD EUR GBP CNY RMB INR Dh Dhs SR QR KD BD Rs".split(" ");
-// Sources often write a code against the figure ("AED80,000"), which would otherwise read as one word.
-const STUCK_CURRENCY = new RegExp(`(?<!\\p{L})(${CURRENCY_CODES.join("|")})(?=\\d)`, "gu");
-/**
- * Arabic digits as Latin ones, thousands separators removed and currency codes split from figures:
- * "1,000", "١٠٠٠" and "AED1,000" all give "1000".
- */
-function latinDigits(text) {
-  return (
-    text
-      // Both Arabic digit blocks start at a code point ending in 0, so the low four bits are the digit.
-      .replace(ARABIC_DIGITS, (digit) => String(digit.charCodeAt(0) & 0xf))
-      .replace(/٫/g, ".")
-      .replace(/(\d)[,٬](?=\d{3}\b)/g, "$1")
-      .replace(STUCK_CURRENCY, "$1 ")
-  );
-}
 
 // Digits inside a word (COP28, H1) are names, not figures.
 const FIGURE = /(?<![\p{L}\d.])\d+(?:\.\d+)?/gu;
@@ -44,42 +27,19 @@ const figures = (text) => latinDigits(text).match(FIGURE) ?? [];
 export function unsourcedFigures(article, evidence) {
   const text = readerText(article);
   // Any digits in a source count, even inside a word: "Hub71" supports "هوب 71", and Arabic "و26%" means "and 26%".
+  // Numbers the sources write another way count too: "twenty", "11 ألفًا و712", "650 ألف", "nine in ten".
   const known = new Set([
     ...evidence.flatMap((page) => latinDigits(page.text).match(/\d+(?:\.\d+)?/g) ?? []),
-    ...scaledFigures(sourceText(evidence)).map(expanded),
-    ...spelledFigures(sourceText(evidence)),
+    ...numberPhrases(sourceText(evidence)).map(({ value }) => value),
   ]);
-  // "650 ألف" where the source says "650,000" (PM review 22 Nov), and the reverse.
+  // And the reverse: "650 ألف" in the article where the source says "650,000" (PM review 22 Nov).
   const written = new Set(
-    scaledFigures(text)
-      .filter((found) => known.has(expanded(found)))
-      .map(({ figure }) => figure),
+    numberPhrases(text)
+      .filter(({ value }) => known.has(value))
+      .flatMap(({ figures }) => figures),
   );
   const used = figures(text).filter((figure) => figure.length > 1 && !written.has(figure));
   return [...new Set(used.filter((figure) => !known.has(figure)))];
-}
-
-const TEENS = "ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
-const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
-const UNITS = "one two three four five six seven eight nine".split(" ");
-const SPELLED = new RegExp(`\\b(?:(${TEENS.join("|")})|(${TENS.join("|")})(?:[- ](${UNITS.join("|")}))?)\\b`, "giu");
-// "11 ألفًا و712" is 11,712 (PM review 27 Nov).
-// shortcut: thousands only, not "2 مليون و300 ألف"; add other scales if a review finds them.
-const ARABIC_THOUSANDS = /(?<![\p{L}\d.])(\d+)\s?(?:ألف|آلاف)[\p{L}\p{M}]*\s+و\s?(\d{1,3})(?!\d)/gu;
-
-/** Figures a source writes in words: "twenty interviews" supports 20, "11 ألفًا و712" supports 11712. */
-function spelledFigures(text) {
-  const spelled = [...text.matchAll(SPELLED)].map(([, teen, tens, unit]) =>
-    String(
-      teen
-        ? 10 + TEENS.indexOf(teen.toLowerCase())
-        : 20 + TENS.indexOf(tens.toLowerCase()) * 10 + (unit ? UNITS.indexOf(unit.toLowerCase()) + 1 : 0),
-    ),
-  );
-  const thousands = [...latinDigits(text).matchAll(ARABIC_THOUSANDS)].map(([, high, low]) =>
-    String(Number(high) * 1000 + Number(low)),
-  );
-  return [...spelled, ...thousands];
 }
 
 const SCALES = {
@@ -104,10 +64,6 @@ const SCALES = {
 // A lone m or b only counts written against the number ("15.6bn", "5m"), not "5 m" for metres.
 const SCALED =
   /(?<![\p{L}\d.])(\d+(?:\.\d+)?)(?:\s?(thousand|million|billion|trillion|mn|bn|tn|ألف|آلاف|مليون|ملايين|مليارات|مليار|بليون|تريليون)|(m|b))(?!\p{L})/giu;
-
-const MULTIPLIERS = { thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12 };
-// Rounded: 2.3 * 1e6 is 2299999.9999999995 in floating point.
-const expanded = ({ figure, scale }) => String(Math.round(Number(figure) * MULTIPLIERS[scale]));
 
 function scaledFigures(text) {
   return [...latinDigits(text).matchAll(SCALED)].map((match) => ({

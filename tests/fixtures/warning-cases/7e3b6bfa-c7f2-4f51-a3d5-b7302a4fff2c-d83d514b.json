@@ -26,9 +26,7 @@
     {
       "check": "Figures not found in the sources",
       "verdict": "false_alarm",
-      "items": [
-        "20"
-      ],
+      "items": ["20"],
       "note": "The source says \"twenty in-depth interviews\" (PM review 27 Nov 2026)",
       "warning": "Figures not found in the sources (check each one): 20, 90"
     }

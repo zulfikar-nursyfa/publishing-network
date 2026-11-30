@@ -34,9 +34,7 @@
     {
       "check": "Figures not found in the sources",
       "verdict": "false_alarm",
-      "items": [
-        "11712"
-      ],
+      "items": ["11712"],
       "note": "The source writes \"11 ألفًا و712\" (PM review 27 Nov 2026)",
       "warning": "Figures not found in the sources (check each one): 11712"
     }

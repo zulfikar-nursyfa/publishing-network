@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { datesIn, publishedKey, textWarnings, words } from "./text-checks";
+import { datedOnPublication, datesIn, publishedKey, textWarnings, words } from "./text-checks";
 
 const sourceUrls = z.array(z.url()).min(1).max(4);
 // Gemini does not enforce string lengths, so over-long notes are cut rather than failing the job.
@@ -371,7 +371,8 @@ export function checkVerification(verification, strictChecks = [], evidence, sen
   };
   // A date a quoted source sentence states covers the claim, even when another source gives its figure
   // (PM review 19 Nov). A page's publication date dates only its own part: a roundup must not give
-  // several announcements one source's date (PM review 14 Nov).
+  // several announcements one source's date (PM review 14 Nov), and only when the quoted sentence ties
+  // its event to that day, as with "today" (PM review 30 Nov: a price cut dated by the article's byline).
   const undated = (claim, text) => {
     const dates = datesIn(text, false).map(({ key }) => key);
     if (!evidence || !dates.length) return false;
@@ -380,7 +381,12 @@ export function checkVerification(verification, strictChecks = [], evidence, sen
     return dates.some(
       (key) =>
         !stated.has(key) &&
-        parts.some((part) => !evidence.some((page) => quoteFound(part, page.text) && publishedKey(page) === key)),
+        parts.some(
+          (part) =>
+            !evidence.some(
+              (page) => quoteFound(part, page.text) && publishedKey(page) === key && datedOnPublication(part, page),
+            ),
+        ),
     );
   };
   const warnings = [];

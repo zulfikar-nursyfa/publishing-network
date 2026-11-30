@@ -17,7 +17,23 @@ export function pageKey(value) {
   for (const name of [...url.searchParams.keys()]) {
     if (/^(utm_|fbclid$|gclid$|mc_)/i.test(name)) url.searchParams.delete(name);
   }
-  return `${hostOf(url.href)}${url.pathname.replace(/\/$/, "")}${url.search}`;
+  return `${hostOf(url.href)}${decoded(url.pathname).replace(/\/$/, "")}${url.search}`;
+}
+
+/** A home or section page ("/", "/entertainment/"): every path part is a plain word, with no slug or id. */
+export const isSectionPage = (value) =>
+  new URL(value).pathname
+    .split("/")
+    .filter(Boolean)
+    .every((part) => /^\p{L}+$/u.test(decoded(part)));
+
+// "%D8%A7" and "%d8%a7" (or the raw Arabic letter) are the same path.
+function decoded(path) {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path.toLowerCase();
+  }
 }
 
 /** Configured source for a page's domain, used for the publisher name and official (primary) status. */

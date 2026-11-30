@@ -352,9 +352,29 @@ test("each dated item needs its date from the source it rests on (PM review 14 N
     ),
     [`Unsupported claim: ${summary} (the source it rests on does not give this date for it)`],
   );
-  assert.deepEqual(check("RealScout activated Preview listings on 12 November.", roundup.text), []);
   assert.deepEqual(check("NAHB released a calculator on 11 November.", nahb.text), []);
   assert.equal(check("NAHB released a calculator on 12 November.", nahb.text).length, 1);
+});
+
+test("a page's publication date dates an event only when its sentence says so (PM review 30 Nov)", () => {
+  const blog = {
+    url: "https://surfshark.example.test/black-friday",
+    published_at: "2026-11-24T09:00:00Z", // a Tuesday
+    text: "Surfshark lowered its subscription prices for Black Friday. Surfshark cut prices today. Prices fall on Tuesday.",
+  };
+  const check = (sentence, source_quote) =>
+    checkVerification(
+      { passed: true, issues: [], checked_claims: [{ sentence: 1, claim: sentence, supported: true, source_quote }] },
+      [],
+      [blog],
+      [{ text: sentence }],
+    );
+  const byline = "Surfshark lowered its prices on 24 November.";
+  assert.deepEqual(check(byline, "Surfshark lowered its subscription prices for Black Friday."), [
+    `Unsupported claim: ${byline} (the source it rests on does not give this date for it)`,
+  ]);
+  assert.deepEqual(check(byline, "Surfshark cut prices today."), []);
+  assert.deepEqual(check(byline, "Prices fall on Tuesday."), []);
 });
 
 test("a date one source states covers a figure another source gives (PM review 19 Nov)", () => {

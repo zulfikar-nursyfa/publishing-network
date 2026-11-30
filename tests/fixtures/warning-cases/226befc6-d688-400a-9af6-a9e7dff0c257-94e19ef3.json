@@ -22,11 +22,7 @@
     {
       "check": "Qualifiers dropped from figures",
       "verdict": "false_alarm",
-      "items": [
-        "45 (sources: \"up to\")",
-        "150 (sources: \"up to\")",
-        "60 (sources: \"up to\")"
-      ],
+      "items": ["45 (sources: \"up to\")", "150 (sources: \"up to\")", "60 (sources: \"up to\")"],
       "note": "The draft says \"يصل إلى\" / \"تصل إلى\" for \"up to\" (PM review 27 Nov 2026)",
       "warning": "Qualifiers dropped from figures (a capacity, target or estimate is not a result): 45 (sources: \"up to\"), 150 (sources: \"up to\"), 60 (sources: \"up to\")"
     }

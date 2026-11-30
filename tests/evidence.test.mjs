@@ -6,6 +6,7 @@ import {
   pageKey,
   isFetchableUrl,
   isPublicIPv4,
+  isSectionPage,
   publishedAt,
   readResearchResponse,
   robotsAllows,
@@ -155,4 +156,26 @@ test("tracking parameters, fragments and a trailing slash do not make a differen
   const plain = pageKey("https://www.example.test/red-bathroom");
   assert.equal(pageKey("https://example.test/red-bathroom/?utm_source=RSS&utm_medium=feed#top"), plain);
   assert.notEqual(pageKey("https://example.test/red-bathroom?id=2"), plain);
+});
+
+test("differently encoded links to one Arabic article are one page (PM review 30 Nov)", () => {
+  const key = pageKey("https://aitnews.com/2026/11/%D8%A3%D9%88%D8%A8%D9%86/");
+  assert.equal(pageKey("https://aitnews.com/2026/11/%d8%a3%d9%88%d8%a8%d9%86"), key);
+  assert.equal(pageKey("https://aitnews.com/2026/11/أوبن"), key);
+});
+
+test("home and section pages are told apart from articles (PM review 30 Nov)", () => {
+  assert.ok(isSectionPage("https://filipinotimes.net/entertainment/"));
+  assert.ok(isSectionPage("https://brutalist.report/"));
+  assert.ok(isSectionPage("https://aitnews.com/%D8%AA%D9%82%D9%86%D9%8A%D8%A9/"));
+  assert.ok(!isSectionPage("https://gulfnews.com/uae/big-ticket-launches-make-it-happen-1.500749066"));
+  assert.ok(!isSectionPage("https://www.thelec.net/news/articleView.html?idxno=15908"));
+  assert.ok(!isSectionPage("https://support.google.com/googleplay/android-developer/answer/17594752"));
+});
+
+test("WordPress VIP hosts are public; the reserved 192.0.0.x and 192.0.2.x are not (PM review 30 Nov)", () => {
+  assert.ok(isPublicIPv4("192.0.66.72"));
+  assert.ok(isPublicIPv4("192.2.10.1"));
+  assert.ok(!isPublicIPv4("192.0.2.5"));
+  assert.ok(!isPublicIPv4("192.0.0.8"));
 });

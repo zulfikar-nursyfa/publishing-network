@@ -129,15 +129,19 @@ export function scaleMismatches(article, evidence) {
 
 // Families, not ISO codes: the check is whether a currency was introduced, as by a conversion.
 // Short codes (SR, Dh) count only before a number, so "QR code" and "Sr." are not riyals.
+// Arabic words start at a word or after a joined prefix: "روبية" inside "الأوروبية" (European) is not
+// rupees, nor "يوان" inside "ديوان" (PM review 30 Nov).
+const named = (english, arabic) =>
+  new RegExp(`\\b(?:${english})\\b|(?<!\\p{L})[وف]?(?:[بك]?ال|لل|[بلك])?(?:${arabic})`, "iu");
 const CURRENCIES = {
-  dollars: [/\$|(?<![A-Z])USD(?![A-Z])/u, /\bdollars?\b|دولار/iu],
-  dirhams: [/(?<![A-Z])AED(?![A-Z])|\bDhs?\s?(?=\d)/u, /\bdirhams?\b|درهم|دراهم/iu],
-  riyals: [/(?<![A-Z])(?:SAR|QAR|OMR)(?![A-Z])|\b(?:SR|QR)\s?(?=\d)/u, /\briyals?\b|ريال/iu],
-  dinars: [/(?<![A-Z])(?:KWD|BHD|JOD)(?![A-Z])|\b(?:KD|BD)\s?(?=\d)/u, /\bdinars?\b|دينار/iu],
-  euros: [/€|(?<![A-Z])EUR(?![A-Z])/u, /\beuros?\b|يورو/iu],
-  "pounds sterling": [/£|(?<![A-Z])GBP(?![A-Z])/u, /\bsterling\b|إسترليني|استرليني/iu],
-  yuan: [/(?<![A-Z])(?:CNY|RMB)(?![A-Z])/u, /\byuan\b|\brenminbi\b|يوان/iu],
-  rupees: [/(?<![A-Z])INR(?![A-Z])|\bRs\.?\s?(?=\d)/u, /\brupees?\b|روبية/iu],
+  dollars: [/\$|(?<![A-Z])USD(?![A-Z])/u, named("dollars?", "دولار")],
+  dirhams: [/(?<![A-Z])AED(?![A-Z])|\bDhs?\s?(?=\d)/u, named("dirhams?", "درهم|دراهم")],
+  riyals: [/(?<![A-Z])(?:SAR|QAR|OMR)(?![A-Z])|\b(?:SR|QR)\s?(?=\d)/u, named("riyals?", "ريال")],
+  dinars: [/(?<![A-Z])(?:KWD|BHD|JOD)(?![A-Z])|\b(?:KD|BD)\s?(?=\d)/u, named("dinars?", "دينار")],
+  euros: [/€|(?<![A-Z])EUR(?![A-Z])/u, named("euros?", "يورو")],
+  "pounds sterling": [/£|(?<![A-Z])GBP(?![A-Z])/u, named("sterling", "إسترليني|استرليني")],
+  yuan: [/(?<![A-Z])(?:CNY|RMB)(?![A-Z])/u, named("yuan|renminbi", "يوان")],
+  rupees: [/₹|(?<![A-Z])INR(?![A-Z])|\bRs\.?\s?(?=\d)/u, named("rupees?", "روبية|روبيات")],
 };
 const mentions = (text, patterns) => patterns.some((pattern) => pattern.test(text));
 
@@ -545,6 +549,19 @@ export function datesIn(text, everyDay) {
     }
   }
   return found;
+}
+
+/**
+ * Whether a source sentence dates its event to its page's publication day ("today", "this morning",
+ * that day's weekday). Without such a word, the publication date is not the event's date (PM review 30 Nov).
+ */
+export function datedOnPublication(text, page) {
+  const day = new Date(page.published_at).getUTCDay();
+  return new RegExp(
+    `\\b(?:today|tonight|this (?:morning|afternoon|evening)|${WEEKDAYS[day]})\\b|` +
+      `(?<!\\p{L})[وفب]?(?:اليوم|الليلة|${AR_WEEKDAYS[day]})(?!\\p{L})`,
+    "iu",
+  ).test(text);
 }
 
 /** A page's publication date in the form datesIn keys dates, or null. */

@@ -1,7 +1,7 @@
 import "server-only";
 import { groundingResults } from "@/lib/ai/gemini";
 import { generateForJob } from "@/lib/ai/usage";
-import { collectEvidence, hostOf, isFetchableUrl, pageKey, SEARCH_REDIRECT_HOST } from "../evidence";
+import { collectEvidence, hostOf, isFetchableUrl, isSectionPage, pageKey, SEARCH_REDIRECT_HOST } from "../evidence";
 import { storyTime } from "./context";
 import { PermanentJob } from "./errors";
 import { corroborationPrompt, searchPrompt } from "./prompts";
@@ -79,6 +79,11 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
     }
     const page = result.value;
     if (pages.some((existing) => pageKey(existing.url) === pageKey(page.url))) return;
+    // Teaser lists, not the story: drafts were written from them (PM review 30 Nov: Big Ticket, Surfshark).
+    if (!page.published_at && isSectionPage(page.url)) {
+      skipped.push({ url: page.url, reason: "A home or section page, not an article" });
+      return;
+    }
     if (knownHosts.has(hostOf(page.url))) {
       skipped.push({ url: page.url, reason: "Same site as the evidence already collected" });
       return;

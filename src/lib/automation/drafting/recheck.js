@@ -8,7 +8,7 @@ import {
   draftSentences,
   verificationSchema,
 } from "../draft-checks";
-import { collectEvidence } from "../evidence";
+import { collectEvidence, pageKey } from "../evidence";
 import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
@@ -87,20 +87,28 @@ async function recollectStep(db, job, worker, { context }) {
   const state = structuredClone(job.state);
   const { data: sources, error } = await db.from("article_sources").select("url").eq("article_id", job.article_id);
   if (error) throw new Error("Could not load the article's sources");
-  const collected = new Map((state.evidence ?? []).map((page) => [page.url, page]));
-  const urls = sources.map((source) => source.url).slice(0, MAX_PAGES);
+  // Pages read before (by the draft or an earlier re-check) are reused, so a site that now refuses
+  // (HTTP 403/429) or a link written in another encoding does not lose its text (PM review 30 Nov).
+  const collected = new Map(
+    [...(state.evidence ?? []), ...(state.checked_evidence ?? [])].map((page) => [pageKey(page.url), page]),
+  );
+  const unique = [...new Map(sources.map((source) => [pageKey(source.url), source.url])).values()];
+  const urls = unique.slice(0, MAX_PAGES);
   const robots = new Map();
   const results = await Promise.allSettled(
-    urls.map((url) => collected.get(url) ?? collectEvidence(url, context.sources, { robots })),
+    urls.map((url) => collected.get(pageKey(url)) ?? collectEvidence(url, context.sources, { robots })),
   );
   state.recheck_evidence = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
   state.recheck_skipped = [
     ...results.flatMap((result, index) =>
-      result.status === "rejected" ? [`Re-check could not read ${urls[index]}: ${result.reason.message}`] : [],
+      result.status === "rejected"
+        ? [
+            `Re-check could not read ${urls[index]}: ${result.reason.message}. ` +
+              "Claims resting on it may show as unsupported; check them against the page yourself",
+          ]
+        : [],
     ),
-    ...sources
-      .slice(MAX_PAGES)
-      .map((source) => `Re-check did not read ${source.url}: it reads ${MAX_PAGES} sources at most`),
+    ...unique.slice(MAX_PAGES).map((url) => `Re-check did not read ${url}: it reads ${MAX_PAGES} sources at most`),
   ];
   if (!state.recheck_evidence.length)
     throw new PermanentJob("Re-check found no readable source pages; add accessible article pages as sources");

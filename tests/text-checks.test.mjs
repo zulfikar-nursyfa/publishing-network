@@ -37,6 +37,9 @@ test("a currency no source uses is flagged as a possible conversion", () => {
   assert.deepEqual(addedCurrencies(body("The deal is worth $1 billion (AED 3.67 billion)."), evidence), ["dollars"]);
   assert.deepEqual(addedCurrencies(body("Dh3.67 billion, paid by QR code in Abu Dhabi."), evidence), []);
   assert.deepEqual(addedCurrencies(body("بقيمة 3.67 مليار ريال"), evidence), ["riyals"]);
+  // PM review 30 Nov: "European" and "court" are not rupees or yuan; prefixed currency words still count.
+  assert.deepEqual(addedCurrencies(body("بموجب قوانين المنطقة الاقتصادية الأوروبية والديوان الأميري"), evidence), []);
+  assert.deepEqual(addedCurrencies(body("بنحو 2000 روبية وباليوان"), evidence), ["yuan", "rupees"]);
 });
 
 test("quotations must appear word for word in a source", () => {

@@ -22,9 +22,7 @@
     {
       "check": "Qualifiers dropped from figures",
       "verdict": "false_alarm",
-      "items": [
-        "70 (sources: \"expect\")"
-      ],
+      "items": ["70 (sources: \"expect\")"],
       "note": "The draft says \"expect\", further along the sentence (PM review 27 Nov 2026)",
       "warning": "Qualifiers dropped from figures (a capacity, target or estimate is not a result): 70 (sources: \"expect\")"
     }

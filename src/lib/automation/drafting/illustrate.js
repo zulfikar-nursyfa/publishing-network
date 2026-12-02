@@ -19,16 +19,21 @@ export function stopsJob(error) {
   );
 }
 
-/** The story's own image, when its source allows reuse and the feed included one. */
+/** AI illustrations need the AI_ILLUSTRATIONS env switch and the website's own setting. */
+export function illustrationsOn(website) {
+  return serverEnv().AI_ILLUSTRATIONS && website.generate_illustrations;
+}
+
+/** The story's own image, when the feed included one. */
 async function sourceImage(db, article, story, source) {
   const file = sniffImage(await fetchPublicImage(story.image_url));
   if (!file || file.bytes.length > MAX_ARTICLE_IMAGE_BYTES) throw new Error("not a PNG, JPEG or WebP under 3 MB");
   return {
     storage_path: await uploadArticleImage(db, article, file),
     source_kind: "press",
-    credit: source.name,
+    credit: source?.name,
     source_url: story.url,
-    license: source.attribution_note ?? "Reuse allowed in the source settings",
+    license: source?.attribution_note ?? "Source image used with credit",
     alt_text: story.title.slice(0, 300),
   };
 }
@@ -56,7 +61,7 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
 
 /**
  * Stores the draft's images before the article exists, under the article id fixed in state:
- * the source's image (when reuse is allowed) and an AI illustration (when the website wants one).
+ * the source's image (when the feed included one) and an AI illustration (when switched on).
  * The first becomes the featured image, the other an option for the editor.
  * Image problems only add a warning; the editor can still upload an image. Returns warnings.
  */
@@ -68,7 +73,7 @@ export async function illustrateStep(db, job, worker, { state, context, assertCo
   const images = [];
   const warnings = [];
 
-  if (source?.images_reusable && story.image_url) {
+  if (story.image_url) {
     try {
       images.push(await sourceImage(db, article, story, source));
     } catch (error) {
@@ -76,7 +81,7 @@ export async function illustrateStep(db, job, worker, { state, context, assertCo
     }
   }
 
-  if (website.generate_illustrations) {
+  if (illustrationsOn(website)) {
     try {
       images.push(await aiImage(db, job, worker, article, state.draft, assertControls, networkKindFor(website)));
     } catch (error) {

@@ -13,7 +13,7 @@ import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
-import { aiImage, stopsJob } from "./illustrate";
+import { aiImage, illustrationsOn, stopsJob } from "./illustrate";
 import { bodyText } from "@/lib/publishing/content";
 import { verifyPrompt } from "./prompts";
 import { promptData } from "./write";
@@ -156,7 +156,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   state.checked_article = checkedArticle(article);
   delete state.recheck_evidence;
   delete state.recheck_skipped;
-  const imageNeeded = context.website.generate_illustrations && !article.hasImage && EDITABLE.includes(article.status);
+  const imageNeeded = illustrationsOn(context.website) && !article.hasImage && EDITABLE.includes(article.status);
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
 

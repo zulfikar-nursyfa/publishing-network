@@ -25,7 +25,7 @@ export function illustrationsOn(website) {
 }
 
 /** The story's own image, when the feed included one. */
-async function sourceImage(db, article, story, source) {
+export async function sourceImage(db, article, story, source) {
   const file = sniffImage(await fetchPublicImage(story.image_url));
   if (!file || file.bytes.length > MAX_ARTICLE_IMAGE_BYTES) throw new Error("not a PNG, JPEG or WebP under 3 MB");
   return {

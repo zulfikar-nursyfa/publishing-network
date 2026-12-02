@@ -1,6 +1,5 @@
 import "server-only";
 import { generateForJob } from "@/lib/ai/usage";
-import { serverEnv } from "@/lib/env";
 import {
   checkVerification,
   COPIED_WARNING,
@@ -14,13 +13,13 @@ import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
-import { aiImage, aiWanted, imageCandidate, sourceImage, stopsJob } from "./illustrate";
+import { imageCandidate, pickImage } from "./illustrate";
 import { bodyText } from "@/lib/publishing/content";
 import { verifyPrompt } from "./prompts";
 import { promptData } from "./write";
 
 /**
- * Re-check after edits, run on a finished draft job: recollect → reverify → (reillustrate: the source's image, else an AI one).
+ * Re-check after edits, run on a finished draft job: recollect → reverify → (reillustrate: the source's image, else an AI one when the website allows it).
  * Each step returns the new state and the next step, or null when the job is finished again.
  */
 
@@ -165,8 +164,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   state.checked_article = checkedArticle(article);
   delete state.recheck_evidence;
   delete state.recheck_skipped;
-  const imageWanted =
-    Boolean(sourceCandidate(context, state)) || aiWanted(serverEnv().AI_ILLUSTRATIONS, context.website, false);
+  const imageWanted = Boolean(sourceCandidate(context, state)) || context.website.generate_illustrations;
   const imageNeeded = imageWanted && !article.hasImage && EDITABLE.includes(article.status);
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
@@ -178,34 +176,21 @@ const sourceCandidate = ({ story, sources }, state) =>
     state.checked_evidence,
   );
 
-/** The story's own image for an article that still has none, else an AI one unless AI_ILLUSTRATIONS is off; failures only leave warnings. */
+/** A source or AI image (see pickImage) for an article that still has none; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const state = structuredClone(job.state);
   const article = await loadArticle(db, job);
   if (article.hasImage || !EDITABLE.includes(article.status)) return { state, next: null };
-  const { story, website } = context;
-  const candidate = sourceCandidate(context, state);
-  const warnings = [];
-  const attempts = [
-    candidate && ["Source image not added", () => sourceImage(db, article, story, candidate)],
-    aiWanted(serverEnv().AI_ILLUSTRATIONS, website, false) && [
-      "AI image not generated",
-      () => aiImage(db, job, worker, article, article, assertControls, networkKindFor(website)),
-    ],
-  ].filter(Boolean);
-  for (const [label, makeImage] of attempts) {
-    try {
-      const image = await makeImage();
+  const { warnings } = await pickImage(
+    { ...context, db, job, worker, article, draft: article, pages: state.checked_evidence, assertControls },
+    async (image) => {
       const { error } = await db
         .from("article_images")
         .insert({ ...image, article_id: article.id, website_id: article.website_id, role: "featured" });
       if (error) throw new Error(`Could not save the image: ${error.message}`);
-      break;
-    } catch (error) {
-      if (stopsJob(error)) throw error;
-      warnings.push(`${label}: ${error.message}`);
-    }
-  }
+      return image;
+    },
+  );
   const others = (state.warnings ?? []).filter((existing) => !IMAGE_WARNING.test(existing));
   state.warnings = [...others, ...warnings];
   return { state, next: null };

@@ -316,8 +316,8 @@ export function WebsiteForm({ action, website, editors, assignedEditorIds = [], 
             source to two stories per run. Unselecting cancels its job and prevents automatic reselection.
           </p>
           <CheckboxLabel name="generate_illustrations" defaultChecked={website?.generate_illustrations ?? false}>
-            Generate AI illustrations for automated articles{" "}
-            <span className="text-muted-foreground">(each needs approval)</span>
+            Use an AI image when no source image is found{" "}
+            <span className="text-muted-foreground">(the source&apos;s own image is always tried first)</span>
           </CheckboxLabel>
         </div>
       </Card>

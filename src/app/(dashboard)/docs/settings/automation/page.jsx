@@ -46,11 +46,10 @@ export default function AutomationSettingsGuidePage() {
             editors choose every story; enable only when automatic picks are wanted.
           </li>
           <li>
-            <strong>Generate AI illustrations for automated articles</strong>: starts off. Drafts always use the
-            source&apos;s own image first. When none can be found, an AI image is made anyway (network setting{" "}
-            <code>AI_ILLUSTRATIONS</code>: <code>fallback</code> by default, <code>off</code> to never, <code>always</code>{" "}
-            to also add one beside the source image on websites that tick this box). Their cost counts toward the AI
-            budget and published AI images are labelled as illustrations.
+            <strong>Use an AI image when no source image is found</strong>: starts off. Drafts and re-checks always try
+            the source&apos;s own image first (the feed&apos;s, else the article page&apos;s preview image). Only when none
+            can be found, and this is ticked, an AI image is made instead. Its cost counts toward the AI budget and
+            published AI images are labelled as illustrations.
           </li>
         </List>
         <p>

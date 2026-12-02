@@ -19,12 +19,6 @@ export function stopsJob(error) {
   );
 }
 
-/** Whether to make an AI image, by AI_ILLUSTRATIONS mode (off, fallback, always); "always" still follows the website's setting. */
-export function aiWanted(mode, website, hasImage) {
-  if (mode === "always") return !hasImage || Boolean(website.generate_illustrations);
-  return mode === "fallback" && !hasImage;
-}
-
 /** The image to reuse: the feed's own, else the preview image of a page the draft read; null when neither. */
 export function imageCandidate(story, source, pages = []) {
   if (story.image_url) return { url: story.image_url, credit: source?.name, pageUrl: story.url, source };
@@ -68,37 +62,54 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
 }
 
 /**
- * Stores the draft's images before the article exists, under the article id fixed in state:
- * the source's image (from the feed or the page it came from) and an AI illustration (when none was found, or always if switched on).
- * The first becomes the featured image, the other an option for the editor.
- * Image problems only add a warning; the editor can still upload an image. Returns warnings.
+ * Finds one image for an article, trying each provider in order: the story's own image (feed or source page),
+ * then an AI illustration when the website has "Use an AI image when no source image is found" on. A stock-photo provider (Shutterstock)
+ * goes between the two. `save` runs on each image found; if it throws, the next provider is tried.
+ * A provider's failure only adds a warning (the editor can still upload an image); jobs stop only for stopsJob errors.
+ * Returns { image, warnings }.
+ */
+export async function pickImage(
+  { db, job, worker, article, draft, story, website, sources, pages, assertControls },
+  save = (image) => image,
+) {
+  const source = sources.find((row) => row.id === story.source_id);
+  const candidate = imageCandidate(story, source, pages);
+  const providers = [
+    candidate && ["Source image not added", () => sourceImage(db, article, story, candidate)],
+    website.generate_illustrations && [
+      "AI image not generated",
+      () => aiImage(db, job, worker, article, draft, assertControls, networkKindFor(website)),
+    ],
+  ].filter(Boolean);
+  const warnings = [];
+  for (const [label, makeImage] of providers) {
+    try {
+      return { image: await save(await makeImage()), warnings };
+    } catch (error) {
+      if (stopsJob(error)) throw error;
+      warnings.push(`${label}: ${error.message}`);
+    }
+  }
+  return { image: null, warnings };
+}
+
+/**
+ * Stores the draft's featured image before the article exists, under the article id fixed in state.
+ * Image problems only add a warning. Returns warnings.
  */
 export async function illustrateStep(db, job, worker, { state, context, assertControls }) {
   state.article_id ??= randomUUID();
   const article = { id: state.article_id, website_id: job.website_id };
-  const { story, website, sources } = context;
-  const source = sources.find((row) => row.id === story.source_id);
-  const images = [];
-  const warnings = [];
-
-  const candidate = imageCandidate(story, source, state.evidence);
-  if (candidate) {
-    try {
-      images.push(await sourceImage(db, article, story, candidate));
-    } catch (error) {
-      warnings.push(`Source image not added: ${error.message}`);
-    }
-  }
-
-  if (aiWanted(serverEnv().AI_ILLUSTRATIONS, website, images.length > 0)) {
-    try {
-      images.push(await aiImage(db, job, worker, article, state.draft, assertControls, networkKindFor(website)));
-    } catch (error) {
-      if (stopsJob(error)) throw error;
-      warnings.push(`AI image not generated: ${error.message}`);
-    }
-  }
-
-  state.images = images.map((image, index) => ({ ...image, role: index === 0 ? "featured" : "option" }));
+  const { image, warnings } = await pickImage({
+    ...context,
+    db,
+    job,
+    worker,
+    article,
+    draft: state.draft,
+    pages: state.evidence,
+    assertControls,
+  });
+  state.images = image ? [{ ...image, role: "featured" }] : [];
   return warnings;
 }

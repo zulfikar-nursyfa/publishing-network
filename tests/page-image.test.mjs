@@ -38,3 +38,15 @@ test("imageCandidate prefers the feed image, then the first page image, else nul
   assert.deepEqual([fromPage.url, fromPage.credit, fromPage.pageUrl], ["https://b.com/i.jpg", "B", "https://b.com/2"]);
   assert.equal(imageCandidate({ image_url: null }, source, []), null);
 });
+
+test("aiWanted: fallback only without a source image, always follows the website setting, off never", async () => {
+  const { aiWanted } = await import("../src/lib/automation/drafting/illustrate.js");
+  const on = { generate_illustrations: true };
+  const off = { generate_illustrations: false };
+  assert.deepEqual([aiWanted("fallback", off, false), aiWanted("fallback", on, true)], [true, false]);
+  assert.deepEqual(
+    [aiWanted("always", off, true), aiWanted("always", on, true), aiWanted("always", off, false)],
+    [false, true, true],
+  );
+  assert.deepEqual([aiWanted("off", on, false), aiWanted("off", on, true)], [false, false]);
+});

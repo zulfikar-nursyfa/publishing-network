@@ -1,5 +1,6 @@
 import "server-only";
 import { generateForJob } from "@/lib/ai/usage";
+import { serverEnv } from "@/lib/env";
 import {
   checkVerification,
   COPIED_WARNING,
@@ -13,7 +14,7 @@ import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
-import { aiImage, illustrationsOn, imageCandidate, sourceImage, stopsJob } from "./illustrate";
+import { aiImage, aiWanted, imageCandidate, sourceImage, stopsJob } from "./illustrate";
 import { bodyText } from "@/lib/publishing/content";
 import { verifyPrompt } from "./prompts";
 import { promptData } from "./write";
@@ -164,7 +165,8 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   state.checked_article = checkedArticle(article);
   delete state.recheck_evidence;
   delete state.recheck_skipped;
-  const imageWanted = Boolean(sourceCandidate(context, state)) || illustrationsOn(context.website);
+  const imageWanted =
+    Boolean(sourceCandidate(context, state)) || aiWanted(serverEnv().AI_ILLUSTRATIONS, context.website, false);
   const imageNeeded = imageWanted && !article.hasImage && EDITABLE.includes(article.status);
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
@@ -176,7 +178,7 @@ const sourceCandidate = ({ story, sources }, state) =>
     state.checked_evidence,
   );
 
-/** The story's own image for an article that still has none, else an AI one when switched on; failures only leave warnings. */
+/** The story's own image for an article that still has none, else an AI one unless AI_ILLUSTRATIONS is off; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const state = structuredClone(job.state);
   const article = await loadArticle(db, job);
@@ -186,7 +188,7 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const warnings = [];
   const attempts = [
     candidate && ["Source image not added", () => sourceImage(db, article, story, candidate)],
-    illustrationsOn(website) && [
+    aiWanted(serverEnv().AI_ILLUSTRATIONS, website, false) && [
       "AI image not generated",
       () => aiImage(db, job, worker, article, article, assertControls, networkKindFor(website)),
     ],

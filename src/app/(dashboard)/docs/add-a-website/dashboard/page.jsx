@@ -102,9 +102,10 @@ export default function DashboardStepPage() {
             itself. Leave it off if editors will choose every story in the Story inbox.
           </li>
           <li>
-            <strong>Generate AI illustrations</strong>: tick it to add an AI image option to each draft. It only works
-            while the network-wide <code>AI_ILLUSTRATIONS</code> switch is on; it is off by default, so drafts use the
-            source&apos;s own image. AI images are always labelled as illustrations on the site.
+            <strong>Generate AI illustrations</strong>: tick it to add an AI image option beside the source image of each
+            draft. Without it, an AI image is still made when no source image can be found (unless the network switch{" "}
+            <code>AI_ILLUSTRATIONS</code> is <code>off</code>). AI images are always labelled as illustrations on the
+            site.
           </li>
         </List>
 

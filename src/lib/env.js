@@ -23,12 +23,9 @@ const serverEnvSchema = z.object({
     .string()
     .regex(/^gemini-[A-Za-z0-9._-]+$/)
     .default("gemini-3.1-flash-image"),
-  // Master switch for AI illustrations. Off: drafts only use the source's own image. Set to "true" to turn
-  // them back on (each website's "Generate AI illustrations" setting still applies).
-  AI_ILLUSTRATIONS: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((value) => value === "true"),
+  // AI illustrations: "fallback" (default) makes one only when no source image can be found; "always" also
+  // adds one beside the source image on websites that tick "Generate AI illustrations"; "off" never makes one.
+  AI_ILLUSTRATIONS: z.enum(["off", "fallback", "always"]).default("fallback"),
   // Google service account JSON key (raw or base64) with read access to GA4 and Search Console.
   GOOGLE_SERVICE_ACCOUNT_KEY: z.string().optional(),
   // Alert emails go through Resend. The sender's domain must be verified there,

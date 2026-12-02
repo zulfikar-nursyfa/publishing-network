@@ -19,9 +19,10 @@ export function stopsJob(error) {
   );
 }
 
-/** AI illustrations need the AI_ILLUSTRATIONS env switch and the website's own setting. */
-export function illustrationsOn(website) {
-  return serverEnv().AI_ILLUSTRATIONS && website.generate_illustrations;
+/** Whether to make an AI image, by AI_ILLUSTRATIONS mode (off, fallback, always); "always" still follows the website's setting. */
+export function aiWanted(mode, website, hasImage) {
+  if (mode === "always") return !hasImage || Boolean(website.generate_illustrations);
+  return mode === "fallback" && !hasImage;
 }
 
 /** The image to reuse: the feed's own, else the preview image of a page the draft read; null when neither. */
@@ -68,7 +69,7 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
 
 /**
  * Stores the draft's images before the article exists, under the article id fixed in state:
- * the source's image (from the feed or the page it came from) and an AI illustration (when switched on).
+ * the source's image (from the feed or the page it came from) and an AI illustration (when none was found, or always if switched on).
  * The first becomes the featured image, the other an option for the editor.
  * Image problems only add a warning; the editor can still upload an image. Returns warnings.
  */
@@ -89,7 +90,7 @@ export async function illustrateStep(db, job, worker, { state, context, assertCo
     }
   }
 
-  if (illustrationsOn(website)) {
+  if (aiWanted(serverEnv().AI_ILLUSTRATIONS, website, images.length > 0)) {
     try {
       images.push(await aiImage(db, job, worker, article, state.draft, assertControls, networkKindFor(website)));
     } catch (error) {

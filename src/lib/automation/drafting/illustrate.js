@@ -19,21 +19,23 @@ export function stopsJob(error) {
   );
 }
 
-/** AI illustrations need the AI_ILLUSTRATIONS env switch and the website's own setting. */
-export function illustrationsOn(website) {
-  return serverEnv().AI_ILLUSTRATIONS && website.generate_illustrations;
+/** The image to reuse: the feed's own, else the preview image of a page the draft read; null when neither. */
+export function imageCandidate(story, source, pages = []) {
+  if (story.image_url) return { url: story.image_url, credit: source?.name, pageUrl: story.url, source };
+  const page = pages.find((entry) => entry.image_url);
+  const pageSource = page && { ...source, name: page.publisher, attribution_note: null };
+  return page ? { url: page.image_url, credit: page.publisher, pageUrl: page.url, source: pageSource } : null;
 }
 
-/** The story's own image, when the feed included one. */
-export async function sourceImage(db, article, story, source) {
-  const file = sniffImage(await fetchPublicImage(story.image_url));
+export async function sourceImage(db, article, story, candidate) {
+  const file = sniffImage(await fetchPublicImage(candidate.url));
   if (!file || file.bytes.length > MAX_ARTICLE_IMAGE_BYTES) throw new Error("not a PNG, JPEG or WebP under 3 MB");
   return {
     storage_path: await uploadArticleImage(db, article, file),
     source_kind: "press",
-    credit: source?.name,
-    source_url: story.url,
-    license: source?.attribution_note ?? "Source image used with credit",
+    credit: candidate.credit,
+    source_url: candidate.pageUrl,
+    license: candidate.source?.attribution_note ?? "Source image used with credit",
     alt_text: story.title.slice(0, 300),
   };
 }
@@ -60,36 +62,51 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
 }
 
 /**
- * Stores the draft's images before the article exists, under the article id fixed in state:
- * the source's image (when the feed included one) and an AI illustration (when switched on).
- * The first becomes the featured image, the other an option for the editor.
- * Image problems only add a warning; the editor can still upload an image. Returns warnings.
+ * Finds one image for an article, trying each provider in order: the story's own image (feed or source page),
+ * then an AI illustration. A stock-photo provider (Shutterstock)
+ * goes between the two. `save` runs on each image found; if it throws, the next provider is tried.
+ * A provider's failure only adds a warning (the editor can still upload an image); jobs stop only for stopsJob errors.
+ * Returns { image, warnings }.
+ */
+export async function pickImage(
+  { db, job, worker, article, draft, story, website, sources, pages, assertControls },
+  save = (image) => image,
+) {
+  const source = sources.find((row) => row.id === story.source_id);
+  const candidate = imageCandidate(story, source, pages);
+  const providers = [
+    candidate && ["Source image not added", () => sourceImage(db, article, story, candidate)],
+    ["AI image not generated", () => aiImage(db, job, worker, article, draft, assertControls, networkKindFor(website))],
+  ].filter(Boolean);
+  const warnings = [];
+  for (const [label, makeImage] of providers) {
+    try {
+      return { image: await save(await makeImage()), warnings };
+    } catch (error) {
+      if (stopsJob(error)) throw error;
+      warnings.push(`${label}: ${error.message}`);
+    }
+  }
+  return { image: null, warnings };
+}
+
+/**
+ * Stores the draft's featured image before the article exists, under the article id fixed in state.
+ * Image problems only add a warning. Returns warnings.
  */
 export async function illustrateStep(db, job, worker, { state, context, assertControls }) {
   state.article_id ??= randomUUID();
   const article = { id: state.article_id, website_id: job.website_id };
-  const { story, website, sources } = context;
-  const source = sources.find((row) => row.id === story.source_id);
-  const images = [];
-  const warnings = [];
-
-  if (story.image_url) {
-    try {
-      images.push(await sourceImage(db, article, story, source));
-    } catch (error) {
-      warnings.push(`Source image not added: ${error.message}`);
-    }
-  }
-
-  if (illustrationsOn(website)) {
-    try {
-      images.push(await aiImage(db, job, worker, article, state.draft, assertControls, networkKindFor(website)));
-    } catch (error) {
-      if (stopsJob(error)) throw error;
-      warnings.push(`AI image not generated: ${error.message}`);
-    }
-  }
-
-  state.images = images.map((image, index) => ({ ...image, role: index === 0 ? "featured" : "option" }));
+  const { image, warnings } = await pickImage({
+    ...context,
+    db,
+    job,
+    worker,
+    article,
+    draft: state.draft,
+    pages: state.evidence,
+    assertControls,
+  });
+  state.images = image ? [{ ...image, role: "featured" }] : [];
   return warnings;
 }

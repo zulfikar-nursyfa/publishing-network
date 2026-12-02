@@ -69,8 +69,8 @@ export default function HowItWorksPage() {
         <p>
           <strong>Save and re-check</strong> sends a finished job through three more steps: <strong>recollect</strong>{" "}
           (read the article&apos;s current sources), <strong>reverify</strong> (fact-check the saved article) and, when
-          the article has no image, <strong>reillustrate</strong> (adds the source&apos;s own image, or an AI one when AI
-          illustrations are on and the source has none). The usual pause and budget
+          the article has no image, <strong>reillustrate</strong> (adds the source&apos;s own image, or an AI one when none
+          can be found). The usual pause and budget
           controls apply.
         </p>
       </Section>

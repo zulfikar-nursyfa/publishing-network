@@ -45,13 +45,7 @@ export default function AutomationSettingsGuidePage() {
             <strong>Automatically select recent stories to fill the review buffer</strong>: starts off. Leave off when
             editors choose every story; enable only when automatic picks are wanted.
           </li>
-          <li>
-            <strong>Generate AI illustrations for automated articles</strong>: starts off, and does nothing while
-            the network-wide <code>AI_ILLUSTRATIONS</code> switch is off (the default; drafts then use only the source&apos;s
-            own image). Enable only when AI image options are wanted. Their cost counts toward the AI budget and published AI images are labelled as
-            illustrations.
-          </li>
-        </List>
+                  </List>
         <p>
           The waiting supply aims for two days of AI articles, counting queued and running jobs and articles in review
           or approved. There is no separate setting for its size. With no publishing times, an editor can still use

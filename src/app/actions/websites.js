@@ -31,7 +31,6 @@ function websiteColumns(input, branding = {}) {
     automation_mode: input.automation_mode,
     ai_model: input.ai_model,
     monthly_ai_budget_usd: input.monthly_ai_budget_usd,
-    generate_illustrations: input.generate_illustrations,
     auto_select_stories: input.auto_select_stories,
     branding: {
       ...branding,

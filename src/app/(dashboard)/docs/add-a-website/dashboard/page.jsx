@@ -101,12 +101,7 @@ export default function DashboardStepPage() {
             <strong>Automatically select recent stories</strong>: tick it if you want the system to choose stories by
             itself. Leave it off if editors will choose every story in the Story inbox.
           </li>
-          <li>
-            <strong>Use an AI image when no source image is found</strong>: tick it to have the AI make an image for a
-            draft whose source gave none. Source images are always used first. AI images are always labelled as
-            illustrations on the site.
-          </li>
-        </List>
+                  </List>
 
         <h3 className="font-semibold">Editors</h3>
         <p>

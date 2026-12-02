@@ -113,7 +113,6 @@ const websiteFields = z.object({
     "Model names use letters, numbers, dots, dashes and slashes",
   ),
   monthly_ai_budget_usd: z.coerce.number().min(0, "Cannot be negative").max(100_000),
-  generate_illustrations: checkbox,
   auto_select_stories: checkbox,
   brand_tagline: optionalText(200),
   brand_primary_color: hexColor,

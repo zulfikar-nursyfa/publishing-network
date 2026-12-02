@@ -13,13 +13,13 @@ import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
-import { imageCandidate, pickImage } from "./illustrate";
+import { pickImage } from "./illustrate";
 import { bodyText } from "@/lib/publishing/content";
 import { verifyPrompt } from "./prompts";
 import { promptData } from "./write";
 
 /**
- * Re-check after edits, run on a finished draft job: recollect → reverify → (reillustrate: the source's image, else an AI one when the website allows it).
+ * Re-check after edits, run on a finished draft job: recollect → reverify → (reillustrate: the source's image, else an AI one).
  * Each step returns the new state and the next step, or null when the job is finished again.
  */
 
@@ -164,17 +164,9 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   state.checked_article = checkedArticle(article);
   delete state.recheck_evidence;
   delete state.recheck_skipped;
-  const imageWanted = Boolean(sourceCandidate(context, state)) || context.website.generate_illustrations;
-  const imageNeeded = imageWanted && !article.hasImage && EDITABLE.includes(article.status);
+  const imageNeeded = !article.hasImage && EDITABLE.includes(article.status);
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
-
-const sourceCandidate = ({ story, sources }, state) =>
-  imageCandidate(
-    story,
-    sources.find((row) => row.id === story.source_id),
-    state.checked_evidence,
-  );
 
 /** A source or AI image (see pickImage) for an article that still has none; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {

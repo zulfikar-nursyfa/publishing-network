@@ -63,7 +63,7 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
 
 /**
  * Finds one image for an article, trying each provider in order: the story's own image (feed or source page),
- * then an AI illustration when the website has "Use an AI image when no source image is found" on. A stock-photo provider (Shutterstock)
+ * then an AI illustration. A stock-photo provider (Shutterstock)
  * goes between the two. `save` runs on each image found; if it throws, the next provider is tried.
  * A provider's failure only adds a warning (the editor can still upload an image); jobs stop only for stopsJob errors.
  * Returns { image, warnings }.
@@ -76,10 +76,7 @@ export async function pickImage(
   const candidate = imageCandidate(story, source, pages);
   const providers = [
     candidate && ["Source image not added", () => sourceImage(db, article, story, candidate)],
-    website.generate_illustrations && [
-      "AI image not generated",
-      () => aiImage(db, job, worker, article, draft, assertControls, networkKindFor(website)),
-    ],
+    ["AI image not generated", () => aiImage(db, job, worker, article, draft, assertControls, networkKindFor(website))],
   ].filter(Boolean);
   const warnings = [];
   for (const [label, makeImage] of providers) {

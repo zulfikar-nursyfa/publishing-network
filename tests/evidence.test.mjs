@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import {
+  articleHtml,
   collectEvidence,
   pageKey,
   isFetchableUrl,
@@ -171,6 +172,19 @@ test("home and section pages are told apart from articles (PM review 30 Nov)", (
   assert.ok(!isSectionPage("https://gulfnews.com/uae/big-ticket-launches-make-it-happen-1.500749066"));
   assert.ok(!isSectionPage("https://www.thelec.net/news/articleView.html?idxno=15908"));
   assert.ok(!isSectionPage("https://support.google.com/googleplay/android-developer/answer/17594752"));
+  assert.ok(isSectionPage("https://newsroom.bmwgroup.com/emea/en-ae/"));
+});
+
+test("a page whose <article> elements are only teaser cards is read from its body (PM review 2 Dec)", () => {
+  const story = "Power front driver's seats are now standard across all four-door trims SR5 and above. ".repeat(5);
+  const html =
+    `<ul class="menu">${"<li>Camry Corolla Sienna</li>".repeat(2000)}</ul>` +
+    `<article class="post-hero">The 2027 Toyota Tacoma</article>` +
+    `<div class="story-page--article-body post"><p>${story}</p>` +
+    `<article class="related">Toyota Enhances the 2027 Sienna</article></div>`;
+  const text = plainEvidence(articleHtml(html));
+  assert.match(text, /four-door trims SR5 and above/);
+  assert.doesNotMatch(text, /Sienna/);
 });
 
 test("WordPress VIP hosts are public; the reserved 192.0.0.x and 192.0.2.x are not (PM review 30 Nov)", () => {

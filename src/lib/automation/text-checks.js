@@ -30,6 +30,12 @@ export function unsourcedFigures(article, evidence) {
   // Numbers the sources write another way count too: "twenty", "11 ألفًا و712", "650 ألف", "nine in ten".
   const known = new Set([
     ...evidence.flatMap((page) => latinDigits(page.text).match(/\d+(?:\.\d+)?/g) ?? []),
+    // "97.655 visitors" is 97,655 in European writing (PM review 2 Dec); the decimal reading stays known too.
+    ...evidence.flatMap((page) =>
+      (latinDigits(page.text).match(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.])/g) ?? []).map((figure) =>
+        figure.replace(/\./g, ""),
+      ),
+    ),
     ...numberPhrases(sourceText(evidence)).map(({ value }) => value),
   ]);
   // And the reverse: "650 ألف" in the article where the source says "650,000" (PM review 22 Nov).

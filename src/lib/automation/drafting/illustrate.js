@@ -24,16 +24,23 @@ export function illustrationsOn(website) {
   return serverEnv().AI_ILLUSTRATIONS && website.generate_illustrations;
 }
 
-/** The story's own image, when the feed included one. */
-export async function sourceImage(db, article, story, source) {
-  const file = sniffImage(await fetchPublicImage(story.image_url));
+/** The image to reuse: the feed's own, else the preview image of a page the draft read; null when neither. */
+export function imageCandidate(story, source, pages = []) {
+  if (story.image_url) return { url: story.image_url, credit: source?.name, pageUrl: story.url, source };
+  const page = pages.find((entry) => entry.image_url);
+  const pageSource = page && { ...source, name: page.publisher, attribution_note: null };
+  return page ? { url: page.image_url, credit: page.publisher, pageUrl: page.url, source: pageSource } : null;
+}
+
+export async function sourceImage(db, article, story, candidate) {
+  const file = sniffImage(await fetchPublicImage(candidate.url));
   if (!file || file.bytes.length > MAX_ARTICLE_IMAGE_BYTES) throw new Error("not a PNG, JPEG or WebP under 3 MB");
   return {
     storage_path: await uploadArticleImage(db, article, file),
     source_kind: "press",
-    credit: source?.name,
-    source_url: story.url,
-    license: source?.attribution_note ?? "Source image used with credit",
+    credit: candidate.credit,
+    source_url: candidate.pageUrl,
+    license: candidate.source?.attribution_note ?? "Source image used with credit",
     alt_text: story.title.slice(0, 300),
   };
 }
@@ -61,7 +68,7 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
 
 /**
  * Stores the draft's images before the article exists, under the article id fixed in state:
- * the source's image (when the feed included one) and an AI illustration (when switched on).
+ * the source's image (from the feed or the page it came from) and an AI illustration (when switched on).
  * The first becomes the featured image, the other an option for the editor.
  * Image problems only add a warning; the editor can still upload an image. Returns warnings.
  */
@@ -73,9 +80,10 @@ export async function illustrateStep(db, job, worker, { state, context, assertCo
   const images = [];
   const warnings = [];
 
-  if (story.image_url) {
+  const candidate = imageCandidate(story, source, state.evidence);
+  if (candidate) {
     try {
-      images.push(await sourceImage(db, article, story, source));
+      images.push(await sourceImage(db, article, story, candidate));
     } catch (error) {
       warnings.push(`Source image not added: ${error.message}`);
     }

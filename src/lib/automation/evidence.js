@@ -1,9 +1,9 @@
 import { allowedByRobots } from "./robots";
-import { botCheckReason, paywallBlockReason, plainEvidence, publishedAt } from "./page-text";
+import { botCheckReason, pageImage, paywallBlockReason, plainEvidence, publishedAt } from "./page-text";
 import { EvidenceError, isFetchableUrl, MAX_BYTES, pageTooLarge, publicRequest } from "./public-fetch";
 
 export { robotsAllows } from "./robots";
-export { paywallBlockReason, plainEvidence, publishedAt } from "./page-text";
+export { pageImage, paywallBlockReason, plainEvidence, publishedAt } from "./page-text";
 export { EvidenceError, fetchPublicImage, isFetchableUrl, isPublicIPv4, readResearchResponse } from "./public-fetch";
 
 // Grounded search results are Google redirect links; the destination is checked on the next hop.
@@ -120,6 +120,7 @@ export async function collectEvidence(value, sources, { requestImpl = publicRequ
         title: plainEvidence(pageTitle).slice(0, 250),
         primary: ["newsroom", "government"].includes(source?.kind),
         published_at: publishedAt(response.body),
+        image_url: pageImage(response.body, url.href),
         text,
         accessed_at: new Date().toISOString(),
       };

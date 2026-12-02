@@ -13,7 +13,7 @@ import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
-import { aiImage, illustrationsOn, sourceImage, stopsJob } from "./illustrate";
+import { aiImage, illustrationsOn, imageCandidate, sourceImage, stopsJob } from "./illustrate";
 import { bodyText } from "@/lib/publishing/content";
 import { verifyPrompt } from "./prompts";
 import { promptData } from "./write";
@@ -97,7 +97,15 @@ async function recollectStep(db, job, worker, { context }) {
   const urls = unique.slice(0, MAX_PAGES);
   const robots = new Map();
   const results = await Promise.allSettled(
-    urls.map((url) => collected.get(pageKey(url)) ?? collectEvidence(url, context.sources, { robots })),
+    urls.map((url) => {
+      const cached = collected.get(pageKey(url));
+      if (cached && "image_url" in cached) return cached;
+      // Pages read before pages carried their preview image are read once more for it; the old copy stands if that fails.
+      return collectEvidence(url, context.sources, { robots }).catch((error) => {
+        if (cached) return cached;
+        throw error;
+      });
+    }),
   );
   state.recheck_evidence = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
   state.recheck_skipped = [
@@ -156,10 +164,17 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   state.checked_article = checkedArticle(article);
   delete state.recheck_evidence;
   delete state.recheck_skipped;
-  const imageWanted = Boolean(context.story.image_url) || illustrationsOn(context.website);
+  const imageWanted = Boolean(sourceCandidate(context, state)) || illustrationsOn(context.website);
   const imageNeeded = imageWanted && !article.hasImage && EDITABLE.includes(article.status);
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
+
+const sourceCandidate = ({ story, sources }, state) =>
+  imageCandidate(
+    story,
+    sources.find((row) => row.id === story.source_id),
+    state.checked_evidence,
+  );
 
 /** The story's own image for an article that still has none, else an AI one when switched on; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {
@@ -167,10 +182,10 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const article = await loadArticle(db, job);
   if (article.hasImage || !EDITABLE.includes(article.status)) return { state, next: null };
   const { story, website } = context;
-  const source = context.sources.find((row) => row.id === story.source_id);
+  const candidate = sourceCandidate(context, state);
   const warnings = [];
   const attempts = [
-    story.image_url && ["Source image not added", () => sourceImage(db, article, story, source)],
+    candidate && ["Source image not added", () => sourceImage(db, article, story, candidate)],
     illustrationsOn(website) && [
       "AI image not generated",
       () => aiImage(db, job, worker, article, article, assertControls, networkKindFor(website)),

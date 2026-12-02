@@ -59,6 +59,23 @@ export function botCheckReason(pageUrl, title, text) {
     : null;
 }
 
+/** The page's preview image (og:image, else twitter:image) as an absolute https URL, or null. */
+export function pageImage(html, pageUrl) {
+  for (const name of ["og:image", "og:image:secure_url", "twitter:image"]) {
+    const tag = [...html.matchAll(/<meta\b[^>]*>/gi)].find((match) =>
+      new RegExp(`\\b(?:property|name)\\s*=\\s*["']${name}["']`, "i").test(match[0]),
+    );
+    const content = tag?.[0].match(/\bcontent\s*=\s*["']([^"']+)["']/i)?.[1];
+    try {
+      const url = content && new URL(content.replace(/&amp;/g, "&"), pageUrl);
+      if (url?.protocol === "https:") return url.href;
+    } catch {
+      // A malformed URL means no usable image from this tag; try the next one.
+    }
+  }
+  return null;
+}
+
 /** Publication date from common article metadata, or null when the page does not state one. */
 export function publishedAt(html) {
   const found =

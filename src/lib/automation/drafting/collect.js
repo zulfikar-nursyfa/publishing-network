@@ -13,6 +13,19 @@ const DAY_MS = 86_400_000;
 /** Pages published more days than this before the story are background or a different event. */
 export const coverageWindowDays = (website) => website?.niche?.coverage_window_days ?? 3;
 
+/**
+ * When a page came out at the latest: its stated date, else the end of the month or day its URL names
+ * ("/newsroom/2022/01/…"), else null. A 2022 announcement without date metadata was drafted as news (PM review 2 Dec).
+ */
+export function latestPublished(page) {
+  if (page.published_at) return { time: Date.parse(page.published_at), label: page.published_at.slice(0, 10) };
+  const [label, year, month, day] =
+    new URL(page.url).pathname.match(/(?<=\/)((?:19|20)\d\d)\/(0[1-9]|1[0-2])(?:\/(0[1-9]|[12]\d|3[01]))?(?=\/)/) ?? [];
+  if (!label) return null;
+  const end = day ? Date.UTC(year, month - 1, Number(day) + 1) : Date.UTC(year, month);
+  return { time: end - 1, label };
+}
+
 /** True once research found no official source or second outlet (see corroboration()); asked once per job. */
 export function needsCorroboration(state) {
   return state.research?.corroboration?.met === false && !state.corroboration_searched;
@@ -59,9 +72,10 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
 
   // An old story page means the feed promoted an older article again: stop before spending on another search.
   const storyPage = results[state.candidate_urls.indexOf(context.story.url)]?.value;
-  if (storyPage?.published_at && Date.parse(storyPage.published_at) < oldest) {
+  const storyDate = storyPage && latestPublished(storyPage);
+  if (storyDate && storyDate.time < oldest) {
     throw new PermanentJob(
-      `The story page was first published on ${storyPage.published_at.slice(0, 10)}, more than ${days} days ` +
+      `The story page was first published on ${storyDate.label}, more than ${days} days ` +
         `before the feed listed it on ${listed.slice(0, 10)}. It is an older article promoted again, so it was not drafted.`,
     );
   }
@@ -88,8 +102,9 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
       skipped.push({ url: page.url, reason: "Same site as the evidence already collected" });
       return;
     }
-    if (page.published_at && Date.parse(page.published_at) < oldest) {
-      skipped.push({ url: page.url, reason: `Published ${page.published_at.slice(0, 10)}, before this story` });
+    const date = latestPublished(page);
+    if (date && date.time < oldest) {
+      skipped.push({ url: page.url, reason: `Published ${date.label}, before this story` });
       return;
     }
     pages.push(page);

@@ -341,6 +341,13 @@ test("figures inside source words and after Arabic prefixes count as sourced (PM
   assert.deepEqual(unsourcedFigures(body("Rents rose 26%."), [source("Rents rose sharply.")]), ["26"]);
 });
 
+test("a period as the thousands separator in a source counts (PM review 2 Dec)", () => {
+  const european = [source("Thailand welcomed 97.655 visitors from the Balkans.")];
+  assert.deepEqual(unsourcedFigures(body("Thailand welcomed 97,655 visitors."), european), []);
+  assert.deepEqual(unsourcedFigures(body("استقبلت تايلاند 97655 زائراً."), european), []);
+  assert.deepEqual(unsourcedFigures(body("Shares rose 97.655%."), european), []);
+});
+
 test("a translated name in quotation marks is not checked against sources in another script (PM review 19 Nov)", () => {
   const english = source("Dubai Customs launched the Dubai Customs AI Strategy 2030 this week.");
   assert.deepEqual(

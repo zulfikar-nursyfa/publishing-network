@@ -20,12 +20,15 @@ export function pageKey(value) {
   return `${hostOf(url.href)}${decoded(url.pathname).replace(/\/$/, "")}${url.search}`;
 }
 
-/** A home or section page ("/", "/entertainment/"): every path part is a plain word, with no slug or id. */
+/**
+ * A home or section page ("/", "/entertainment/", "/emea/en-ae/"): every path part is a plain word or a
+ * locale, with no slug or id.
+ */
 export const isSectionPage = (value) =>
   new URL(value).pathname
     .split("/")
     .filter(Boolean)
-    .every((part) => /^\p{L}+$/u.test(decoded(part)));
+    .every((part) => /^(?:\p{L}+|[a-z]{2}[-_][a-z]{2})$/iu.test(decoded(part)));
 
 // "%D8%A7" and "%d8%a7" (or the raw Arabic letter) are the same path.
 function decoded(path) {
@@ -50,13 +53,24 @@ const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 const MAX_REDIRECTS = 3;
 const MIN_TEXT_LENGTH = 300;
 
-/** The article part of a page: the <article> with most text (others are teaser cards), else <main>, else the body. */
-function articleHtml(html) {
-  const article = [...html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)]
+const ARTICLES = /<article\b[^>]*>([\s\S]*?)<\/article>/gi;
+const BODY_CLASS =
+  /<\w+\b[^>]*\bclass\s*=\s*["'][^"']*(?:article-body|entry-content|post-content|story-body|article-content)/i;
+
+/**
+ * The article part of a page: the <article> with most text (others are teaser cards), else <main>, else the
+ * page from its article-body element on, else the whole page.
+ */
+export function articleHtml(html) {
+  const article = [...html.matchAll(ARTICLES)]
     .map((match) => match[1])
     .sort((a, b) => plainEvidence(b).length - plainEvidence(a).length)[0];
+  if (article && plainEvidence(article).length >= MIN_TEXT_LENGTH) return article;
+  // Every <article> is a short card and the story sits after 85 KB of menus (pressroom.toyota.com, PM review
+  // 2 Dec): read without the cards, so related stories' facts stay out, and from the body so menus do not fill the cap.
   const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1];
-  return article ?? main ?? html;
+  const body = html.search(BODY_CLASS);
+  return (main ?? (body >= 0 ? html.slice(body) : html)).replace(ARTICLES, " ");
 }
 
 /** Reads one public page: HTTPS only, robots.txt respected, bounded body/time, redirects checked individually. */

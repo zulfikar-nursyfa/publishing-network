@@ -47,6 +47,21 @@ test("the niche's coverage window decides how old a supporting page may be", asy
   );
 });
 
+test("a page without date metadata is dated by its URL (PM review 2 Dec)", async () => {
+  const old = "https://agency.example/me/en/newsroom/2022/01/agency-wins-pitch.html";
+  const recent = "https://agency.example/news/2026/11/agency-retains-account/";
+  const state = await collectStep(
+    { state: { searched: true, candidate_urls: [old, recent] } },
+    { sources: [], story },
+    { read: reader({}) },
+  );
+  assert.deepEqual(
+    state.evidence.map((p) => p.url),
+    [recent],
+  );
+  assert.match(state.skipped_pages[0].reason, /Published 2022\/01, before this story/);
+});
+
 test("the same article with tracking parameters counts once", async () => {
   const tracked = `${story.url}?utm_source=RSS&utm_medium=feed`;
   const read = async (url) => page(url, "2026-11-23T10:00:00Z");

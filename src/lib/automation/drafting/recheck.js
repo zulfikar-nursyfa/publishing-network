@@ -13,13 +13,13 @@ import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
-import { aiImage, illustrationsOn, stopsJob } from "./illustrate";
+import { aiImage, illustrationsOn, sourceImage, stopsJob } from "./illustrate";
 import { bodyText } from "@/lib/publishing/content";
 import { verifyPrompt } from "./prompts";
 import { promptData } from "./write";
 
 /**
- * Re-check after edits, run on a finished draft job: recollect → reverify → (reillustrate).
+ * Re-check after edits, run on a finished draft job: recollect → reverify → (reillustrate: the source's image, else an AI one).
  * Each step returns the new state and the next step, or null when the job is finished again.
  */
 
@@ -156,28 +156,41 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   state.checked_article = checkedArticle(article);
   delete state.recheck_evidence;
   delete state.recheck_skipped;
-  const imageNeeded = illustrationsOn(context.website) && !article.hasImage && EDITABLE.includes(article.status);
+  const imageWanted = Boolean(context.story.image_url) || illustrationsOn(context.website);
+  const imageNeeded = imageWanted && !article.hasImage && EDITABLE.includes(article.status);
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
 
-/** An AI image for an article that still has none; a failure only leaves a warning. */
+/** The story's own image for an article that still has none, else an AI one when switched on; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const state = structuredClone(job.state);
   const article = await loadArticle(db, job);
   if (article.hasImage || !EDITABLE.includes(article.status)) return { state, next: null };
-  let warning;
-  try {
-    const image = await aiImage(db, job, worker, article, article, assertControls, networkKindFor(context.website));
-    const { error } = await db
-      .from("article_images")
-      .insert({ ...image, article_id: article.id, website_id: article.website_id, role: "featured" });
-    if (error) throw new Error(`Could not save the image: ${error.message}`);
-  } catch (error) {
-    if (stopsJob(error)) throw error;
-    warning = `AI image not generated: ${error.message}`;
+  const { story, website } = context;
+  const source = context.sources.find((row) => row.id === story.source_id);
+  const warnings = [];
+  const attempts = [
+    story.image_url && ["Source image not added", () => sourceImage(db, article, story, source)],
+    illustrationsOn(website) && [
+      "AI image not generated",
+      () => aiImage(db, job, worker, article, article, assertControls, networkKindFor(website)),
+    ],
+  ].filter(Boolean);
+  for (const [label, makeImage] of attempts) {
+    try {
+      const image = await makeImage();
+      const { error } = await db
+        .from("article_images")
+        .insert({ ...image, article_id: article.id, website_id: article.website_id, role: "featured" });
+      if (error) throw new Error(`Could not save the image: ${error.message}`);
+      break;
+    } catch (error) {
+      if (stopsJob(error)) throw error;
+      warnings.push(`${label}: ${error.message}`);
+    }
   }
   const others = (state.warnings ?? []).filter((existing) => !IMAGE_WARNING.test(existing));
-  state.warnings = warning ? [...others, warning] : others;
+  state.warnings = [...others, ...warnings];
   return { state, next: null };
 }
 

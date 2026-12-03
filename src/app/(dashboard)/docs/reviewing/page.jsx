@@ -21,32 +21,36 @@ export default function ReviewingPage() {
             a session the source does not mention, a figure for a wider or narrower group than the source (a whole
             country vs one region), counting a repeated item twice in a total, stronger wording than the source,
             describing a planned event as finished, million for billion, a converted currency, a quotation the source
-            does not contain and a weekday that does not match the date. Follow the draft job link when you need its Source evidence, Research claims or AI verification.
+            does not contain and a weekday that does not match the date. Follow the draft job link when you need its
+            Source evidence, Research claims or AI verification.
           </Step>
           <Step title="Resolve warnings">
             Read the article&apos;s review note and <strong>Warnings for the reviewer</strong> on its job. Remove
             unsupported detail, correct mistakes or reject the article. A warning stays useful even when it did not stop
-            drafting. Warnings describe the AI draft, not your edits: after correcting the article or adding sources, use{" "}
-            <strong>Save and re-check</strong> on the article. It reads the article&apos;s current sources, fact-checks
-            the saved text, replaces the old AI verification warnings and adds an AI image if the article still has
-            none.
+            drafting. Warnings describe the AI draft, not your edits: after correcting the article or adding sources,
+            use <strong>Save and re-check</strong> on the article. It reads the article&apos;s current sources,
+            fact-checks the saved text, replaces the old AI verification warnings and adds an AI image if the article
+            still has none. When a warning says <strong>Re-check could not read</strong> a page (some sites refuse
+            automated reading), open the page yourself and use <strong>Paste the page&apos;s text instead</strong> under
+            that warning: the text is kept for that source and the article is re-checked against it.
             <span className="mt-2 block">
-              Mark each warning <strong>Warning was right</strong> or <strong>Warning was wrong</strong>, on the
-              article or its job, with a note when only part of it is wrong (&quot;20 is in the source as twenty; 90
-              is a real conversion&quot;). You can mark before or after editing: the mark is saved with the text the
-              warning was about. Marks build the checker&apos;s test set; they do not change what needs review or let
-              an article skip it.
+              Mark each warning <strong>Warning was right</strong> or <strong>Warning was wrong</strong>, on the article
+              or its job, with a note when only part of it is wrong (&quot;20 is in the source as twenty; 90 is a real
+              conversion&quot;). You can mark before or after editing: the mark is saved with the text the warning was
+              about. Marks build the checker&apos;s test set; they do not change what needs review or let an article
+              skip it. A mark on <strong>AI verification did not pass</strong> covers only the check it was given on,
+              since that warning reads the same whatever the checker found; after a re-check, mark it again.
             </span>
           </Step>
           <Step title="Save the finished version">
             Check Headline, Body, Excerpt, Category and Sources. Body is a text editor with headings, bold, italic,
-            lists and quotes. Its toolbar also adds a <strong>Link</strong> to
-            the selected words, an <strong>Image</strong> inside the article (saved articles only; same source and
-            credit rules as the featured image) and an <strong>Embed</strong> of a YouTube video, X post or Instagram
-            post (X and Instagram need connector plugin 1.2.0). Check <strong>Search engines (Yoast SEO)</strong>: SEO
-            title, Meta description, Focus keyphrase and Tags. <strong>Generate with AI</strong> fills all four from
-            the title and body and counts against the website&apos;s AI budget. Save edits before using{" "}
-            <strong>Preview</strong>, which shows the last saved article.
+            lists and quotes. Its toolbar also adds a <strong>Link</strong> to the selected words, an{" "}
+            <strong>Image</strong> inside the article (saved articles only; same source and credit rules as the featured
+            image) and an <strong>Embed</strong> of a YouTube video, X post or Instagram post (X and Instagram need
+            connector plugin 1.2.0). Check <strong>Search engines (Yoast SEO)</strong>: SEO title, Meta description,
+            Focus keyphrase and Tags. <strong>Generate with AI</strong> fills all four from the title and body and
+            counts against the website&apos;s AI budget. Save edits before using <strong>Preview</strong>, which shows
+            the last saved article.
           </Step>
           <Step title="Choose and check the image">
             Choose <strong>Use this image</strong> for an existing option, or upload a PNG, JPEG or WebP of at most 3

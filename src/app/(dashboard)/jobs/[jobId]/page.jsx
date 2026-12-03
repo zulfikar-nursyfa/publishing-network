@@ -58,7 +58,7 @@ export default async function JobPage({ params, searchParams }) {
     job.websites?.timezone ?? "UTC",
   );
   const usage = usageResult.data;
-  const feedback = job.state.warnings?.length ? await warningFeedback(db, jobId) : [];
+  const feedback = job.state.warnings?.length ? await warningFeedback(db, jobId, job.state.checked_at) : [];
   const evidence = job.state.evidence ?? [];
   const research = job.state.research;
   const verification = job.state.verification;

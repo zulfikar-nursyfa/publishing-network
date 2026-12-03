@@ -362,6 +362,9 @@ export function quotedPages(verification, evidence) {
   return evidence.filter((page) => parts.some((part) => quoteFound(part, page.text))).map((page) => page.url);
 }
 
+/** Worded the same whatever the verifier found; its findings are the Verification and Unsupported claim warnings. */
+export const VERIFICATION_FAILED = "AI verification did not pass";
+
 export function checkVerification(verification, strictChecks = [], evidence, sentences) {
   const quoted = (claim) => {
     const parts = quoteParts(claim);
@@ -391,7 +394,7 @@ export function checkVerification(verification, strictChecks = [], evidence, sen
   };
   const warnings = [];
   const warn = warnOrBlock(warnings, strictChecks);
-  if (!verification.passed) warn("verification_failed", "AI verification did not pass");
+  if (!verification.passed) warn("verification_failed", VERIFICATION_FAILED);
   for (const issue of verification.issues)
     warn("verification_issues", `Verification: ${sentenceNames(issue, sentences)}`);
   const checks = sentences

@@ -1,5 +1,6 @@
 "use client";
-import { manageDraftJob, markWarning, queueStoryDraft, reconcileAIUsage } from "@/app/actions/jobs";
+import { addSourceText, manageDraftJob, markWarning, queueStoryDraft, reconcileAIUsage } from "@/app/actions/jobs";
+import { MAX_PASTED, MIN_PASTED, unreadSource } from "@/lib/automation/unread-source";
 import { Badge, CheckboxLabel, Field, inputClass } from "@/components/ui";
 import { useActionStateWithNotice, SubmitButton } from "@/components/form-controls";
 
@@ -13,6 +14,7 @@ export function WarningList({ jobId, warnings, feedback }) {
       {warnings.map((warning, i) => (
         <li key={i}>
           <WarningVerdict jobId={jobId} warning={warning} feedback={saved.get(warning)} />
+          {unreadSource(warning) ? <SourceTextForm jobId={jobId} url={unreadSource(warning)} /> : null}
         </li>
       ))}
     </ul>
@@ -57,6 +59,37 @@ function WarningVerdict({ jobId, warning, feedback }) {
         </div>
       )}
     </form>
+  );
+}
+
+/** For a source Re-check could not read: the reviewer pastes its text, which is kept for it, and re-checks. */
+function SourceTextForm({ jobId, url }) {
+  const [, action] = useActionStateWithNotice(addSourceText.bind(null, jobId), {});
+  return (
+    <details className="mt-2">
+      <summary className="cursor-pointer text-xs text-muted-foreground">Paste the page&apos;s text instead</summary>
+      <form action={action} className="mt-2 space-y-2">
+        <input type="hidden" name="url" value={url} />
+        <textarea
+          name="text"
+          rows={5}
+          required
+          minLength={MIN_PASTED}
+          maxLength={MAX_PASTED}
+          dir="auto"
+          aria-label={`Text copied from ${url}`}
+          placeholder="Open the page in your browser, copy the article text (not menus or ads) and paste it here."
+          className={inputClass}
+        />
+        <SubmitButton
+          size="sm"
+          variant="secondary"
+          confirm="Save this text as the page's content and fact-check the article again? This uses one AI call."
+        >
+          Save text and re-check
+        </SubmitButton>
+      </form>
+    </details>
   );
 }
 

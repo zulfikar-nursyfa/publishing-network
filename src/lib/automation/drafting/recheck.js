@@ -11,6 +11,7 @@ import {
 import { collectEvidence, pageKey } from "../evidence";
 import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
+import { UNREAD_SOURCE } from "../unread-source";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
 import { pickImage } from "./illustrate";
@@ -112,8 +113,8 @@ async function recollectStep(db, job, worker, { context }) {
     ...results.flatMap((result, index) =>
       result.status === "rejected"
         ? [
-            `Re-check could not read ${urls[index]}: ${result.reason.message}. ` +
-              "Claims resting on it may show as unsupported; check them against the page yourself",
+            `${UNREAD_SOURCE}${urls[index]}: ${result.reason.message}. ` +
+              "Claims resting on it may show as unsupported; paste the page's text below or check them yourself",
           ]
         : [],
     ),
@@ -162,6 +163,8 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   // Kept so a reviewer's verdict on a warning saves the text and pages it came from, even after later edits.
   state.checked_evidence = state.recheck_evidence;
   state.checked_article = checkedArticle(article);
+  // Verdicts given before this on warnings worded the same every check were about the old result.
+  state.checked_at = new Date().toISOString();
   delete state.recheck_evidence;
   delete state.recheck_skipped;
   const imageNeeded = !article.hasImage && EDITABLE.includes(article.status);

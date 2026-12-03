@@ -6,11 +6,13 @@ import { z } from "zod";
 import { recordAudit } from "@/lib/audit";
 import { requireAdmin, requireUser, requireWebsite } from "@/lib/auth";
 import { networkKindFor } from "@/lib/automation/drafting/context";
-import { isFetchableUrl } from "@/lib/automation/evidence";
+import { isFetchableUrl, pageKey } from "@/lib/automation/evidence";
+import { MAX_PASTED, MIN_PASTED, pastedPage, unreadSource } from "@/lib/automation/unread-source";
 import { VERDICTS, warnedArticle, warningCheck, warningSnapshot } from "@/lib/automation/warning-feedback";
 import { bodyText } from "@/lib/publishing/content";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { recheckArticle } from "./articles";
 import { fieldErrorsFrom, usageReconciliationSchema } from "@/lib/validation";
 
 const URL_ERROR = "Provide at most four full https:// URLs, one per line.";
@@ -287,4 +289,55 @@ export async function markWarning(jobId, _prev, formData) {
   revalidatePath(`/jobs/${jobId}`);
   if (job.article_id) revalidatePath(`/articles/${job.article_id}`);
   return { ok: true, message: verdict === "clear" ? "Mark removed." : "Verdict saved." };
+}
+
+const sourceTextSchema = z.object({
+  url: z.string().min(1).max(2000),
+  text: z.string().trim().min(MIN_PASTED).max(MAX_PASTED),
+});
+
+/**
+ * Text a reviewer copied from a source page Re-check could not read (HTTP 403, bot check). It is kept as
+ * that page's text, so the next re-checks verify against it, and the article is re-checked now.
+ */
+export async function addSourceText(jobId, _prev, formData) {
+  if (!z.uuid().safeParse(jobId).success) return { error: "Job not found" };
+  const parsed = sourceTextSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success)
+    return { error: `Paste the page's article text: ${MIN_PASTED} to ${MAX_PASTED.toLocaleString("en")} characters.` };
+  const { url, text } = parsed.data;
+  const db = await createClient();
+  const { data: job } = await db
+    .from("jobs")
+    .select("id, website_id, article_id, status, state, updated_at")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (!job?.article_id) return { error: "Job not found" };
+  const { user } = await requireWebsite(job.website_id);
+  if (!(job.state.warnings ?? []).some((warning) => unreadSource(warning) === url))
+    return { error: "This warning changed after a re-check. Reload the page." };
+  if (job.status !== "succeeded") return { error: "A re-check is running. Reload in a few minutes." };
+
+  const page = pastedPage(url, text);
+  const others = (job.state.checked_evidence ?? []).filter((saved) => pageKey(saved.url) !== pageKey(url));
+  const { data: saved, error } = await createAdminClient()
+    .from("jobs")
+    .update({ state: { ...job.state, checked_evidence: [...others, page] } })
+    .eq("id", jobId)
+    .eq("updated_at", job.updated_at)
+    .select("id")
+    .maybeSingle();
+  if (error) return { error: error.message };
+  if (!saved) return { error: "The job changed meanwhile. Reload the page and paste the text again." };
+  await recordAudit({
+    action: "automation.source_text_added",
+    entityType: "job",
+    entityId: jobId,
+    websiteId: job.website_id,
+    actorId: user.id,
+    details: { url, characters: page.text.length },
+  });
+  revalidatePath(`/jobs/${jobId}`);
+  const recheck = await recheckArticle(job.article_id);
+  return recheck.error ? { error: `Text saved, but not re-checked: ${recheck.error}` } : recheck;
 }

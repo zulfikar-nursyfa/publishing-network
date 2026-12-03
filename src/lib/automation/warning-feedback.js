@@ -2,19 +2,30 @@
  * Reviewer verdicts on draft warnings (warning_feedback). The snapshot keeps what the text checks need to
  * give the warning again, so the regression test (tests/warning-regression.test.mjs) can replay it.
  */
+import { VERIFICATION_FAILED } from "./draft-checks";
 import { TEXT_WARNINGS, textWarnings } from "./text-checks";
 
 export const VERDICTS = ["false_alarm", "real_problem"];
 const ARTICLE_FIELDS = ["title", "excerpt", "body", "seo_title", "meta_description"];
 
-/** A job's saved verdicts, for its warning list; author is null for others' marks a non-admin cannot read. */
-export async function warningFeedback(db, jobId) {
+/**
+ * A job's saved verdicts, for its warning list; author is null for others' marks a non-admin cannot read.
+ * `checkedAt` (state.checked_at) drops a verdict on VERIFICATION_FAILED given before the last re-check: that
+ * warning reads the same whatever the verifier found, so the verdict and note were about other findings
+ * (PM review 3 Dec). The row stays for the test set; marking again replaces it.
+ */
+export async function warningFeedback(db, jobId, checkedAt) {
   const { data } = await db
     .from("warning_feedback")
-    .select("warning, verdict, note, profiles:created_by(full_name)")
+    .select("warning, verdict, note, updated_at, profiles:created_by(full_name)")
     .eq("job_id", jobId);
-  return (data ?? []).map(({ profiles, ...row }) => ({ ...row, author: profiles?.full_name ?? null }));
+  return (data ?? [])
+    .filter((row) => !staleVerdict(row, checkedAt))
+    .map(({ profiles, updated_at: _, ...row }) => ({ ...row, author: profiles?.full_name ?? null }));
 }
+
+export const staleVerdict = (row, checkedAt) =>
+  row.warning === VERIFICATION_FAILED && Boolean(checkedAt) && new Date(row.updated_at) < new Date(checkedAt);
 
 /** The check a warning came from: a text check's title, or the warning's own label. */
 export const warningCheck = (warning) =>

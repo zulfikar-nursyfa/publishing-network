@@ -125,7 +125,11 @@ export default async function ArticlePage({ params, searchParams }) {
       .order("created_at", { ascending: false })
       .limit(20),
     article.origin === "automated"
-      ? supabase.from("jobs").select("id, status, warnings:state->warnings").eq("article_id", articleId).maybeSingle()
+      ? supabase
+          .from("jobs")
+          .select("id, status, warnings:state->warnings, checked_at:state->>checked_at")
+          .eq("article_id", articleId)
+          .maybeSingle()
       : Promise.resolve({ data: null }),
     supabase
       .from("categories")
@@ -169,7 +173,7 @@ export default async function ArticlePage({ params, searchParams }) {
             .neq("id", website.id)
             .order("name")
         : { data: [] },
-      warnings.length ? warningFeedback(supabase, draftJob.id) : [],
+      warnings.length ? warningFeedback(supabase, draftJob.id, draftJob.checked_at) : [],
     ]);
   const withPreview = (images ?? []).map((row) => ({
     ...row,

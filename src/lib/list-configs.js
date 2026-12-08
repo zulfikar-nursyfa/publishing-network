@@ -91,6 +91,9 @@ export const recentFailedJobs = { status: "failed", period: "7d", website: "all"
 
 export const websiteList = {
   legacyArchived: true,
+  // Each page size fills complete rows in the one- to four-column card grid.
+  pageSizes: [24, 48, 96],
+  pageSizeLabel: "Websites per page",
   sorts: { name: "name", created: "created_at", last_published: "last_published_at" },
   defaultSort: "name",
   defaultDirection: "asc",

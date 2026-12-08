@@ -86,6 +86,9 @@ export const jobList = {
     waiting: enumFilter("Waiting for", ["all", "budget", "paused"], "waiting_kind"),
   },
 };
+export const failedJobList = { ...jobList, dateColumn: "updated_at" };
+export const recentFailedJobs = { status: "failed", period: "7d", website: "all" };
+
 export const websiteList = {
   legacyArchived: true,
   sorts: { name: "name", created: "created_at", last_published: "last_published_at" },

@@ -10,7 +10,15 @@ import {
   startOfDay,
   sortRows,
 } from "@/lib/list-params";
-import { storyList, websiteList, articleList, activityList, jobList } from "@/lib/list-configs";
+import {
+  storyList,
+  websiteList,
+  articleList,
+  activityList,
+  jobList,
+  failedJobList,
+  recentFailedJobs,
+} from "@/lib/list-configs";
 import { allRows, applyListQuery, readList } from "@/lib/list-query";
 
 const website = "11111111-1111-4111-8111-111111111111";
@@ -151,6 +159,21 @@ test("draft jobs default to active work and preserve explicit history filters be
   const all = queryRecorder();
   applyListQuery(all.query, state({ status: "all" }, jobList));
   assert.ok(!all.calls.some((call) => call[1] === "status"));
+});
+
+test("the recent failure drill-down filters by failure time and can be expanded to all dates", () => {
+  const overview = state(recentFailedJobs, failedJobList);
+  const href = new URL(listHref("/jobs", overview), "https://local.test");
+  const drillDown = state(Object.fromEntries(href.searchParams), failedJobList);
+  const { query, calls } = queryRecorder();
+  applyListQuery(query, drillDown);
+  assert.ok(
+    calls.some(([operation, column, value]) => operation === "eq" && column === "status" && value === "failed"),
+  );
+  assert.ok(calls.some(([operation, column]) => operation === "gte" && column === "updated_at"));
+  assert.ok(calls.some(([operation, column]) => operation === "lt" && column === "updated_at"));
+  assert.ok(!calls.some(([, column]) => column === "created_at"));
+  assert.equal(new URL(listHref("/jobs", drillDown, { period: "all" }), href).searchParams.get("status"), "failed");
 });
 
 test("server queries narrow filters and stable orders; pagination never uses URL column names", async () => {

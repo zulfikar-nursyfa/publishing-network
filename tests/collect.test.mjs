@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectStep } from "@/lib/automation/drafting/collect";
 import { PermanentJob } from "@/lib/automation/drafting/errors";
+import { collectEvidence } from "@/lib/automation/evidence";
 
 test("with nothing readable, collect searches once more away from those sites, then stops", async () => {
   // Plain http pages are refused before any request, so this runs offline.
@@ -85,6 +86,44 @@ test("a refused page is recorded, and avoided next search, by the publisher's ad
   );
   assert.deepEqual(retry.skipped_pages, [{ url: "https://www.blocked.example/a", reason: "Page returned HTTP 202" }]);
   assert.deepEqual(retry.unreadable_hosts, ["blocked.example"]);
+});
+
+test("fallback filters blocked publishers from direct results and stops redirects before reaching them", async () => {
+  const redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/repeated";
+  const blocked = "https://www.blocked.example/repeated";
+  const blockedSubdomain = "https://news.blocked.example/repeated";
+  const other = "https://notblocked.example/new-story";
+  const requests = [];
+  const requestImpl = async (url) => {
+    requests.push(url.href);
+    if (url.href === redirect) return { status: 302, headers: { location: blockedSubdomain } };
+    if (url.pathname === "/robots.txt") return { status: 404 };
+    assert.equal(url.href, other);
+    return {
+      status: 200,
+      headers: { "content-type": "text/html" },
+      body: `<p>${"Readable story text. ".repeat(30)}</p>`,
+    };
+  };
+  const read = (url, sources, options) => collectEvidence(url, sources, { ...options, requestImpl });
+  const fallback = {
+    searched: true,
+    coverage_retried: true,
+    unreadable_hosts: ["blocked.example"],
+    candidate_urls: [blocked, redirect, other],
+    skipped_pages: [{ url: blocked, reason: "Page returned HTTP 403" }],
+  };
+  const result = await collectStep({ state: fallback }, { sources: [], story }, { read });
+  assert.deepEqual(
+    result.evidence.map((entry) => entry.url),
+    [other],
+  );
+  assert.deepEqual(requests, [redirect, "https://notblocked.example/robots.txt", other]);
+  assert.deepEqual(result.skipped_pages, fallback.skipped_pages);
+  await assert.rejects(
+    collectStep({ state: { ...fallback, candidate_urls: [blocked, redirect] } }, { sources: [], story }, { read }),
+    /the second search found no other sites; first search: Page returned HTTP 403/,
+  );
 });
 
 test("when the second search finds no other site, the first search's reasons are kept", async () => {

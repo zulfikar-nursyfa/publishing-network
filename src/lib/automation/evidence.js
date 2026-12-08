@@ -1,15 +1,28 @@
 import { allowedByRobots } from "./robots";
-import { botCheckReason, pageImage, paywallBlockReason, plainEvidence, publishedAt } from "./page-text";
+import { publishedAt } from "./page-date";
+import { botCheckReason, pageImage, paywallBlockReason, plainEvidence } from "./page-text";
 import { EvidenceError, isFetchableUrl, MAX_BYTES, pageTooLarge, publicRequest } from "./public-fetch";
 
 export { robotsAllows } from "./robots";
-export { pageImage, paywallBlockReason, plainEvidence, publishedAt } from "./page-text";
+export { publishedAt } from "./page-date";
+export { pageImage, paywallBlockReason, plainEvidence } from "./page-text";
 export { EvidenceError, fetchPublicImage, isFetchableUrl, isPublicIPv4, readResearchResponse } from "./public-fetch";
 
 // Grounded search results are Google redirect links; the destination is checked on the next hop.
 export const SEARCH_REDIRECT_HOST = "vertexaisearch.cloud.google.com";
 
 export const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
+
+export class ExcludedPublisher extends EvidenceError {}
+
+export function isExcludedPublisher(url, hosts) {
+  if (!hosts.length) return false;
+  const host = hostOf(url).replace(/\.$/, "");
+  return hosts.some((value) => {
+    const excluded = value.replace(/\.$/, "");
+    return host === excluded || host.endsWith(`.${excluded}`);
+  });
+}
 
 /** One key per article: tracking parameters and fragments do not make a different page. */
 export function pageKey(value) {
@@ -74,7 +87,11 @@ export function articleHtml(html) {
 }
 
 /** Reads one public page: HTTPS only, robots.txt respected, bounded body/time, redirects checked individually. */
-export async function collectEvidence(value, sources, { requestImpl = publicRequest, robots = new Map() } = {}) {
+export async function collectEvidence(
+  value,
+  sources,
+  { requestImpl = publicRequest, robots = new Map(), excludedHosts = [] } = {},
+) {
   const deadline = Date.now() + 20_000;
   let url = new URL(value);
 
@@ -83,6 +100,9 @@ export async function collectEvidence(value, sources, { requestImpl = publicRequ
     for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
       if (!isFetchableUrl(url.href)) {
         throw new EvidenceError("Only HTTPS pages without credentials or custom ports are read");
+      }
+      if (isExcludedPublisher(url, excludedHosts)) {
+        throw new ExcludedPublisher(`Publisher already tried: ${hostOf(url)}`);
       }
       if (url.hostname !== SEARCH_REDIRECT_HOST && !(await allowedByRobots(url, requestImpl, robots))) {
         throw new EvidenceError(`${url.hostname} does not allow automated reading of this page (robots.txt)`);
@@ -119,7 +139,7 @@ export async function collectEvidence(value, sources, { requestImpl = publicRequ
         publisher: source?.name ?? hostOf(url.href),
         title: plainEvidence(pageTitle).slice(0, 250),
         primary: ["newsroom", "government"].includes(source?.kind),
-        published_at: publishedAt(response.body),
+        published_at: publishedAt(response.body, url.href),
         image_url: pageImage(response.body, url.href),
         text,
         accessed_at: new Date().toISOString(),

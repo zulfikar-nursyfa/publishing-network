@@ -316,7 +316,8 @@ export async function addSourceText(jobId, _prev, formData) {
   const { user } = await requireWebsite(job.website_id);
   if (!(job.state.warnings ?? []).some((warning) => unreadSource(warning) === url))
     return { error: "This warning changed after a re-check. Reload the page." };
-  if (job.status !== "succeeded") return { error: "A re-check is running. Reload in a few minutes." };
+  if (job.status !== "succeeded")
+    return { error: "A re-check is pending. Refresh the page for updated warnings once it finishes." };
 
   const page = pastedPage(url, text);
   const others = (job.state.checked_evidence ?? []).filter((saved) => pageKey(saved.url) !== pageKey(url));

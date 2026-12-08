@@ -3,22 +3,13 @@ import { z } from "zod";
 import { ArticleTable } from "@/components/article-table";
 import { ListToolbar } from "@/components/list-controls";
 import { ListResults } from "@/components/list-results";
+import { WebsiteLink } from "@/components/website-link";
 import { WebsiteNav } from "@/components/website-nav";
 import { allRows, readList } from "@/lib/lists";
 import { parseListParams, listHref } from "@/lib/list-params";
 import { ARTICLE_LIST_FIELDS, articleList, slotList, articleStatuses } from "@/lib/list-configs";
 import Link from "next/link";
-import {
-  ArrowRightLeft,
-  CircleCheck,
-  ClipboardCheck,
-  ExternalLink,
-  Plus,
-  Send,
-  Settings,
-  TriangleAlert,
-  Upload,
-} from "lucide-react";
+import { ArrowRightLeft, CircleCheck, ClipboardCheck, Plus, Send, Settings, TriangleAlert, Upload } from "lucide-react";
 import {
   Badge,
   ButtonLink,
@@ -103,15 +94,9 @@ export default async function WebsitePage({ params, searchParams }) {
         title={website.name}
         description={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <a
-              href={`https://${website.domain}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
-            >
+            <WebsiteLink href={`https://${website.domain}`} className="font-medium text-foreground">
               {website.domain}
-              <ExternalLink className="size-3" />
-            </a>
+            </WebsiteLink>
             <span aria-hidden="true" className="text-border">
               |
             </span>

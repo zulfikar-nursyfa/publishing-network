@@ -2,6 +2,7 @@ import { Bot, Plug } from "lucide-react";
 import { setAutomationPaused, setWebsiteArchived } from "@/app/actions/websites";
 import { ActionForm, SubmitButton } from "@/components/form-controls";
 import { Alert, Badge, Card, ConnectionBadge, DescriptionList, formatDateTime } from "@/components/ui";
+import { WebsiteLink } from "@/components/website-link";
 import { formatPublishTimes } from "@/lib/schedule";
 import { TestConnectionButton } from "./settings-forms";
 
@@ -21,7 +22,14 @@ export function ConnectionCard({ website }) {
       <DescriptionList
         className="mb-5"
         items={[
-          { label: "Site", value: <span className="font-mono text-xs">{website.wp_base_url}</span> },
+          {
+            label: "Site",
+            value: (
+              <WebsiteLink href={website.wp_base_url} className="font-mono text-xs">
+                {website.wp_base_url}
+              </WebsiteLink>
+            ),
+          },
           { label: "User", value: website.wp_username },
           { label: "Connector", value: website.wp_plugin_version ?? "unknown" },
           { label: "Last checked", value: formatDateTime(website.wp_connection_checked_at, website.timezone) },

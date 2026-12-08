@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AttentionPanel } from "@/components/attention-panel";
+import { WebsiteLink } from "@/components/website-link";
 import { allRows } from "@/lib/lists";
 import Link from "next/link";
 import {
@@ -219,9 +220,9 @@ export default async function OverviewPage() {
                               {site.name}
                             </Link>
                             <div className="truncate text-xs text-muted-foreground">
-                              {[site.domain, site.language === "ar" ? "Arabic" : "English", site.niche?.name]
-                                .filter(Boolean)
-                                .join(" · ")}
+                              <WebsiteLink href={`https://${site.domain}`}>{site.domain}</WebsiteLink>
+                              {site.language === "ar" ? " · Arabic" : " · English"}
+                              {site.niche?.name ? ` · ${site.niche.name}` : null}
                             </div>
                             <div className="mt-1.5 flex flex-wrap gap-1 md:hidden">
                               <ConnectionBadge website={site} />

@@ -53,11 +53,36 @@ test("publication dates are read from article metadata", () => {
     "2026-10-06T09:00:00.000Z",
   );
   assert.equal(
-    publishedAt('<script type="application/ld+json">{"datePublished":"2026-10-05T10:00:00Z"}</script>'),
+    publishedAt(
+      '<script type="application/ld+json">{"@type":"NewsArticle","datePublished":"2026-10-05T10:00:00Z"}</script>',
+    ),
     "2026-10-05T10:00:00.000Z",
   );
-  assert.equal(publishedAt('<time datetime="2026-10-04">'), "2026-10-04T00:00:00.000Z");
+  assert.equal(
+    publishedAt('<article><header><h1>Release</h1><time datetime="2026-10-04"></time></header></article>'),
+    "2026-10-04T00:00:00.000Z",
+  );
   assert.equal(publishedAt("<p>no date</p>"), null);
+});
+
+test("the source article uses its headline date instead of a related story's time tag", async () => {
+  const url = "https://publisher.example.test/story";
+  const related = '<a href="/related"><time datetime="2026-11-17">Nov 17</time></a>';
+  const html = `<nav>${related}</nav><main><article><div><p class="text-meta text-primary-100">December 2, 2026</p><h1>The current story</h1></div><p>${text}</p><div>${related}</div></article></main>`;
+  const result = await collectEvidence(url, [], { requestImpl: fakeRequest({ [url]: page(html) }) });
+  assert.equal(result.published_at, "2026-12-02T00:00:00.000Z");
+  assert.equal(publishedAt(html.replace("December 2, 2026", "By an author"), url), null);
+});
+
+test("structured dates belong to the matching article rather than other articles in the graph", () => {
+  const url = "https://publisher.example.test/story";
+  const articles = [
+    { "@type": "NewsArticle", url: "https://publisher.example.test/related", datePublished: "2026-11-17" },
+    { "@type": "NewsArticle", mainEntityOfPage: { "@id": `${url}/` }, datePublished: "2026-12-02" },
+  ];
+  const html = (graph) => `<script type="application/ld+json">${JSON.stringify({ "@graph": graph })}</script>`;
+  assert.equal(publishedAt(html(articles), url), "2026-12-02T00:00:00.000Z");
+  assert.equal(publishedAt(html(articles.slice(0, 1)), url), null);
 });
 
 test("a configured newsroom page is collected as an official source", async () => {

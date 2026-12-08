@@ -22,9 +22,9 @@ import { SourceRow } from "./source-row";
 export const metadata = { title: "Niches" };
 
 /** A collapsible part of a niche, closed by default so a niche opens as a short overview. */
-function Section({ title, count, hint, children }) {
+function Section({ title, count, hint, open, children }) {
   return (
-    <details className="group/section">
+    <details className="group/section" open={open}>
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 outline-none hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring sm:px-6 [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden
@@ -87,6 +87,7 @@ export default async function NichesPage({ searchParams }) {
   const state = parseListParams(await searchParams, {
     ...nicheList,
     filters: {
+      niche: { ...uuidFilter("Niche", "id"), hidden: true },
       network: uuidFilter("Network", "network_id"),
       source_q: { label: "Search sources", text: true, default: "" },
       category_q: { label: "Search categories", text: true, default: "" },
@@ -202,7 +203,11 @@ export default async function NichesPage({ searchParams }) {
                 const sites = (websites ?? []).filter((website) => website.niche_id === niche.id);
                 const nicheCategories = categories.filter((category) => category.niche_id === niche.id);
                 return (
-                  <details key={niche.id} className="group rounded-lg bg-card">
+                  <details
+                    key={niche.id}
+                    className="group rounded-lg bg-card"
+                    open={state.niche === niche.id || undefined}
+                  >
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg p-4 outline-none hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring sm:px-6 [&::-webkit-details-marker]:hidden">
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                         <Layers aria-hidden className="size-5" />
@@ -235,7 +240,12 @@ export default async function NichesPage({ searchParams }) {
                           ))}
                         </div>
                       ) : null}
-                      <Section title="Shared sources" count={group.length} hint={feedHint(group)}>
+                      <Section
+                        title="Shared sources"
+                        count={group.length}
+                        hint={feedHint(group)}
+                        open={state.niche === niche.id || undefined}
+                      >
                         {group.length ? (
                           <ul className="divide-y rounded-lg border">
                             {group.map((source) => (

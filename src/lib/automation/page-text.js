@@ -76,20 +76,6 @@ export function pageImage(html, pageUrl) {
   return null;
 }
 
-/** Publication date from common article metadata, or null when the page does not state one. */
-export function publishedAt(html) {
-  const found =
-    html
-      .match(
-        /<meta\b[^>]*(?:property|name|itemprop)\s*=\s*["'](?:article:published_time|datePublished|date|pubdate|publish-date|dc\.date)["'][^>]*>/i,
-      )?.[0]
-      ?.match(/\bcontent\s*=\s*["']([^"']+)["']/i)?.[1] ??
-    html.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1] ??
-    html.match(/<time\b[^>]*\bdatetime\s*=\s*["']([^"']+)["']/i)?.[1];
-  const time = found ? Date.parse(found) : NaN;
-  return Number.isNaN(time) ? null : new Date(time).toISOString();
-}
-
 function restrictedAccess(node) {
   if (!node || typeof node !== "object") return false;
   if (Array.isArray(node)) return node.some(restrictedAccess);
@@ -100,13 +86,13 @@ function restrictedAccess(node) {
   );
 }
 
-function metadataForPage(node, pageUrl) {
+export function metadataForPage(node, pageUrl, { allowAnonymous = true } = {}) {
   const identities = [
     node.url,
     node["@id"],
     typeof node.mainEntityOfPage === "string" ? node.mainEntityOfPage : node.mainEntityOfPage?.["@id"],
   ].filter((value) => typeof value === "string");
-  if (!identities.length) return true;
+  if (!identities.length) return allowAnonymous;
   return identities.some((identity) => {
     try {
       const candidate = new URL(identity, pageUrl);

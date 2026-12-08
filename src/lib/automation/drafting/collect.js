@@ -1,7 +1,16 @@
 import "server-only";
 import { groundingResults } from "@/lib/ai/gemini";
 import { generateForJob } from "@/lib/ai/usage";
-import { collectEvidence, hostOf, isFetchableUrl, isSectionPage, pageKey, SEARCH_REDIRECT_HOST } from "../evidence";
+import {
+  collectEvidence,
+  ExcludedPublisher,
+  hostOf,
+  isExcludedPublisher,
+  isFetchableUrl,
+  isSectionPage,
+  pageKey,
+  SEARCH_REDIRECT_HOST,
+} from "../evidence";
 import { storyTime } from "./context";
 import { PermanentJob } from "./errors";
 import { corroborationPrompt, searchPrompt } from "./prompts";
@@ -41,6 +50,7 @@ export function startCorroboration(state) {
 export async function searchStep(db, job, worker, { context, model, assertControls }) {
   const state = structuredClone(job.state);
   const known = [...new Set((state.evidence ?? []).map((page) => hostOf(page.url)))];
+  const excludedHosts = state.unreadable_hosts ?? [];
   // A corroboration pass, or a second search after nothing could be read, looks only at other sites.
   const others = known.length > 0 || Boolean(state.coverage_retried);
   const publishedAt = storyTime(context.story);
@@ -50,12 +60,12 @@ export async function searchStep(db, job, worker, { context, model, assertContro
     search: true,
     assertControls,
     prompt: others
-      ? corroborationPrompt(context.story, publishedAt, [...known, ...(state.unreadable_hosts ?? [])])
+      ? corroborationPrompt(context.story, publishedAt, [...known, ...excludedHosts])
       : searchPrompt(context.story, publishedAt),
   });
   const found = groundingResults(response).urls;
   state.candidate_urls = [...new Set(others ? found : [...(state.pending_urls ?? []), context.story.url, ...found])]
-    .filter(isFetchableUrl)
+    .filter((url) => isFetchableUrl(url) && !isExcludedPublisher(url, excludedHosts))
     .slice(0, MAX_CANDIDATES);
   state.searched = true;
   return state;
@@ -65,13 +75,17 @@ export async function searchStep(db, job, worker, { context, model, assertContro
 export async function collectStep(job, context, { read = collectEvidence } = {}) {
   const state = structuredClone(job.state);
   const robots = new Map();
-  const results = await Promise.allSettled(state.candidate_urls.map((url) => read(url, context.sources, { robots })));
+  const excludedHosts = state.unreadable_hosts ?? [];
+  const candidates = state.candidate_urls.filter((url) => !isExcludedPublisher(url, excludedHosts));
+  const results = await Promise.allSettled(
+    candidates.map((url) => read(url, context.sources, { robots, excludedHosts })),
+  );
   const days = coverageWindowDays(context.website);
   const listed = storyTime(context.story);
   const oldest = Date.parse(listed) - days * DAY_MS;
 
   // An old story page means the feed promoted an older article again: stop before spending on another search.
-  const storyPage = results[state.candidate_urls.indexOf(context.story.url)]?.value;
+  const storyPage = results[candidates.indexOf(context.story.url)]?.value;
   const storyDate = storyPage && latestPublished(storyPage);
   if (storyDate && storyDate.time < oldest) {
     throw new PermanentJob(
@@ -87,8 +101,9 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
 
   results.forEach((result, index) => {
     if (result.status === "rejected") {
+      if (result.reason instanceof ExcludedPublisher) return;
       const { message, retryable, url } = result.reason;
-      skipped.push({ url: url ?? state.candidate_urls[index], reason: message, retryable });
+      skipped.push({ url: url ?? candidates[index], reason: message, retryable, unreadable: true });
       return;
     }
     const page = result.value;
@@ -131,9 +146,9 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
       // One more search, away from the sites that blocked or paywalled us, before a person has to add URLs.
       state.coverage_retried = true;
       state.searched = false;
-      state.unreadable_hosts = [...new Set(skipped.map((page) => hostOf(page.url)))].filter(
-        (host) => host !== SEARCH_REDIRECT_HOST,
-      );
+      state.unreadable_hosts = [
+        ...new Set(skipped.filter((page) => page.unreadable).map((page) => hostOf(page.url))),
+      ].filter((host) => host !== SEARCH_REDIRECT_HOST);
       return state;
     }
     throw new PermanentJob(`${summary}. Add supporting URLs and retry.`);

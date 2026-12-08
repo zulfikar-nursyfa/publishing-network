@@ -1,9 +1,14 @@
 import Link from "next/link";
-import { Alert, Card } from "./ui";
+import { Alert, Badge, Card } from "./ui";
 import { allRows } from "@/lib/lists";
+import { failedJobList, recentFailedJobs } from "@/lib/list-configs";
+import { dateBounds, listHref, parseListParams } from "@/lib/list-params";
+import { activeFeedErrors } from "@/lib/feed-health";
 import { DraftJobState } from "./draft-job-state";
 
 export async function AttentionPanel({ db }) {
+  const failed = parseListParams(recentFailedJobs, failedJobList);
+  const { from, to } = dateBounds(failed);
   const definitions = [
     [
       "Articles waiting for review",
@@ -11,9 +16,14 @@ export async function AttentionPanel({ db }) {
       db.from("articles").select("id", { count: "exact", head: true }).eq("status", "in_review"),
     ],
     [
-      "Failed draft jobs",
-      "/jobs?status=failed&website=all",
-      db.from("jobs").select("id", { count: "exact", head: true }).eq("status", "failed"),
+      "Failed draft jobs · last 7 days",
+      listHref("/jobs", failed),
+      db
+        .from("job_list")
+        .select("id", { count: "exact", head: true })
+        .eq("status", failed.status)
+        .gte(failedJobList.dateColumn, from)
+        .lt(failedJobList.dateColumn, to),
     ],
     [
       "Failed publications",
@@ -30,9 +40,11 @@ export async function AttentionPanel({ db }) {
         .is("archived_at", null),
     ],
     [
-      "Source feeds with errors",
-      "/sources?errors=errors&website=all",
-      db.from("content_sources").select("id", { count: "exact", head: true }).not("last_error", "is", null),
+      "Enabled feeds with errors",
+      "/sources?errors=errors&active=yes&website=all",
+      activeFeedErrors(
+        db.from("content_sources").select("id, websites!inner(archived_at)", { count: "exact", head: true }),
+      ),
     ],
     [
       "Traffic sync errors",
@@ -53,7 +65,9 @@ export async function AttentionPanel({ db }) {
       .not("waiting_kind", "is", null)
       .order("waiting_since")
       .limit(3),
-    allRows(() => db.from("slot_attention").select("website_id, total").order("website_id")).catch(() => null),
+    allRows(() => db.from("slot_attention").select("website_id, total, failed, skipped").order("website_id")).catch(
+      () => null,
+    ),
     allRows(() => db.from("websites").select("id, name").order("id")).catch(() => []),
   ]);
   const siteName = new Map(names.map((site) => [site.id, site.name]));
@@ -92,9 +106,21 @@ export async function AttentionPanel({ db }) {
                   <Link
                     key={slot.website_id}
                     href={`/websites/${slot.website_id}?section=schedule&period=today&status=problems`}
-                    className="rounded-md border px-2 py-1 text-xs hover:bg-muted"
+                    className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-2 py-1 text-xs hover:bg-muted"
                   >
-                    {slot.name} <strong className="tabular-nums">{slot.total}</strong>
+                    <span dir="auto" className="wrap-anywhere">
+                      {slot.name}
+                    </span>
+                    {Number(slot.failed) > 0 ? (
+                      <Badge tone="red" className="px-1.5 py-0 leading-4 tabular-nums">
+                        Failed ×{slot.failed}
+                      </Badge>
+                    ) : null}
+                    {Number(slot.skipped) > 0 ? (
+                      <Badge tone="amber" className="px-1.5 py-0 leading-4 tabular-nums">
+                        Skipped ×{slot.skipped}
+                      </Badge>
+                    ) : null}
                   </Link>
                 ))}
             </div>

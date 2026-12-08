@@ -9,14 +9,19 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { listContext, readList } from "@/lib/lists";
 import { listHref } from "@/lib/list-params";
-import { jobList } from "@/lib/list-configs";
+import { failedJobList, jobList } from "@/lib/list-configs";
 import { canRemoveDraft } from "@/lib/draft-job-policy";
 
 export const metadata = { title: "Draft jobs" };
 export default async function JobsPage({ searchParams }) {
   await requireUser();
   const db = await createClient();
-  const { state, websites, timezone } = await listContext(db, await searchParams, jobList);
+  const params = await searchParams;
+  const { state, websites, timezone } = await listContext(
+    db,
+    params,
+    params.status === "failed" ? failedJobList : jobList,
+  );
   const result = await readList(() => db.from("job_list").select("*", { count: "exact" }), state, timezone);
   const { data: stories = [], error: storyError } = result.data.length
     ? await db
@@ -33,7 +38,14 @@ export default async function JobsPage({ searchParams }) {
   const path = "/jobs";
   return (
     <>
-      <PageHeader title="Draft jobs" description={`Research, drafting and verification · ${timezone}`} />
+      <PageHeader
+        title="Draft jobs"
+        description={
+          state.status === "failed"
+            ? `Dates filter by when jobs failed · ${timezone}`
+            : `Research, drafting and verification · ${timezone}`
+        }
+      />
       <FilterTabs
         active={state.status}
         items={jobList.filters.status.options.map(({ value, label }) => ({

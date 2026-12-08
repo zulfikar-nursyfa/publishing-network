@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ListToolbar } from "@/components/list-controls";
 import { ListResults } from "@/components/list-results";
 import { RelativeTime } from "@/components/relative-time";
+import { WebsiteLink } from "@/components/website-link";
 import { allRows, readList } from "@/lib/lists";
 import { parseListParams, listHref } from "@/lib/list-params";
 import { websiteList } from "@/lib/list-configs";
@@ -121,15 +122,9 @@ export default async function WebsitesPage({ searchParams }) {
                       ) : null}
                     </Td>
                     <Td>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={`${linkClass} inline-flex items-center gap-1`}
-                      >
+                      <WebsiteLink href={url} className="font-medium">
                         {url.replace(/^https?:\/\//, "")}
-                        <ExternalLink className="size-3.5" />
-                      </a>
+                      </WebsiteLink>
                     </Td>
                     <Td>
                       <a
@@ -150,10 +145,9 @@ export default async function WebsitesPage({ searchParams }) {
         ) : websites && websites.length > 0 ? (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
             {websites.map((site) => (
-              <Link
+              <div
                 key={site.id}
-                href={`/websites/${site.id}`}
-                className="group flex min-w-0 flex-col rounded-lg bg-card p-5 outline-none transition-colors hover:ring-1 hover:ring-input focus-visible:ring-2 focus-visible:ring-ring"
+                className="group relative isolate flex min-w-0 flex-col rounded-lg bg-card p-5 transition-colors hover:ring-1 hover:ring-input"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -161,8 +155,17 @@ export default async function WebsitesPage({ searchParams }) {
                       {site.language}
                     </span>
                     <div className="min-w-0">
-                      <div className="truncate font-semibold group-hover:text-primary">{site.name}</div>
-                      <div className="truncate text-xs text-muted-foreground">{site.domain}</div>
+                      <Link
+                        href={`/websites/${site.id}`}
+                        className="block font-semibold outline-none group-hover:text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      >
+                        <span className="block truncate">{site.name}</span>
+                      </Link>
+                      <div className="truncate text-xs text-muted-foreground">
+                        <WebsiteLink href={`https://${site.domain}`} className="relative z-10">
+                          {site.domain}
+                        </WebsiteLink>
+                      </div>
                     </div>
                   </div>
                   <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
@@ -188,7 +191,7 @@ export default async function WebsitesPage({ searchParams }) {
                   </span>
                   <span className="shrink-0 truncate">{site.timezone}</span>
                 </div>
-              </Link>
+              </div>
             ))}
           </div>
         ) : (

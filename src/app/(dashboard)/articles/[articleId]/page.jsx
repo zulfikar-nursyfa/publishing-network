@@ -252,7 +252,8 @@ export default async function ArticlePage({ params, searchParams }) {
                 ) : null
               ) : (
                 <span className="mt-2 block font-medium">
-                  Re-check in progress. Reload in a few minutes to see the updated warnings.
+                  Re-check {draftJob.status === "queued" ? "queued" : "in progress"}. Re-checks take priority over new
+                  drafts, and wait times vary. Refresh this page for updated warnings once it finishes.
                 </span>
               )}
             </Alert>

@@ -430,7 +430,7 @@ export async function recheckArticle(articleId) {
     details: { job_id: job.id, version: article.version },
   });
   refresh(article);
-  return { ok: true, message: "Re-check queued. It usually finishes within a few minutes; reload to see the result." };
+  return { ok: true, message: "Re-check queued. Refresh the page for updated warnings once it finishes." };
 }
 
 export async function publishArticleAction(articleId, _prev) {

@@ -135,6 +135,28 @@ function queryRecorder(count = 70) {
   return { query, calls };
 }
 
+test("website pages cover all 60 sites with full rows at each grid width", async () => {
+  for (const size of state({}, websiteList).pageSizes) {
+    assert.equal(size % 12, 0);
+    assert.equal(state({ size: String(size) }, websiteList).size, size);
+  }
+  const ranges = [];
+  for (const page of ["1", "2", "3"]) {
+    const parsed = state({ page }, websiteList);
+    const { query, calls } = queryRecorder(60);
+    await readList(() => query, parsed);
+    const [, from, to] = calls.at(-1);
+    ranges.push([from, Math.min(to, 59)]);
+  }
+  assert.deepEqual(ranges, [
+    [0, 23],
+    [24, 47],
+    [48, 59],
+  ]);
+  assert.equal(state({ size: "25" }, websiteList).size, 24);
+  assert.equal(state({ size: "48" }).size, 25);
+});
+
 test("draft jobs default to active work and preserve explicit history filters before pagination", async () => {
   const active = state({}, jobList);
   assert.equal(active.status, "active");

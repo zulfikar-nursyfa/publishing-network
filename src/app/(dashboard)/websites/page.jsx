@@ -143,56 +143,58 @@ export default async function WebsitesPage({ searchParams }) {
             </tbody>
           </Table>
         ) : websites && websites.length > 0 ? (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4">
-            {websites.map((site) => (
-              <div
-                key={site.id}
-                className="group relative isolate flex min-w-0 flex-col rounded-lg bg-card p-5 transition-colors hover:ring-1 hover:ring-input"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-xs font-semibold uppercase text-muted-foreground">
-                      {site.language}
-                    </span>
-                    <div className="min-w-0">
-                      <Link
-                        href={`/websites/${site.id}`}
-                        className="block font-semibold outline-none group-hover:text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                      >
-                        <span className="block truncate">{site.name}</span>
-                      </Link>
-                      <div className="truncate text-xs text-muted-foreground">
-                        <WebsiteLink href={`https://${site.domain}`} className="relative z-10">
-                          {site.domain}
-                        </WebsiteLink>
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-4 @min-[37rem]:grid-cols-2 @min-[56rem]:grid-cols-3 @min-[75rem]:grid-cols-4">
+              {websites.map((site) => (
+                <div
+                  key={site.id}
+                  className="group relative isolate flex min-w-0 flex-col rounded-lg bg-card p-5 transition-colors hover:ring-1 hover:ring-input"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted/50 text-xs font-semibold uppercase text-muted-foreground">
+                        {site.language}
+                      </span>
+                      <div className="min-w-0">
+                        <Link
+                          href={`/websites/${site.id}`}
+                          className="block font-semibold outline-none group-hover:text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                        >
+                          <span className="block truncate">{site.name}</span>
+                        </Link>
+                        <div className="truncate text-xs text-muted-foreground">
+                          <WebsiteLink href={`https://${site.domain}`} className="relative z-10">
+                            {site.domain}
+                          </WebsiteLink>
+                        </div>
                       </div>
                     </div>
+                    <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
                   </div>
-                  <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                  <div className="mt-5 flex flex-wrap gap-1.5">
+                    <ConnectionBadge website={site} />
+                    {site.automation_paused ? (
+                      <Badge dot>paused</Badge>
+                    ) : (
+                      <Badge tone="green" dot>
+                        {site.daily_quota}/day
+                      </Badge>
+                    )}
+                    {site.archived_at ? <Badge tone="red">archived</Badge> : null}
+                  </div>
+                  <div className="mt-3 text-xs text-muted-foreground">
+                    Last published: <RelativeTime value={site.last_published_at} timezone={site.timezone} />
+                  </div>
+                  <div className="mt-4 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
+                    <span className="truncate">
+                      {site.language === "ar" ? "Arabic (RTL)" : "English"}
+                      {site.niche_name ? ` · ${site.niche_name}` : ""}
+                    </span>
+                    <span className="shrink-0 truncate">{site.timezone}</span>
+                  </div>
                 </div>
-                <div className="mt-5 flex flex-wrap gap-1.5">
-                  <ConnectionBadge website={site} />
-                  {site.automation_paused ? (
-                    <Badge dot>paused</Badge>
-                  ) : (
-                    <Badge tone="green" dot>
-                      {site.daily_quota}/day
-                    </Badge>
-                  )}
-                  {site.archived_at ? <Badge tone="red">archived</Badge> : null}
-                </div>
-                <div className="mt-3 text-xs text-muted-foreground">
-                  Last published: <RelativeTime value={site.last_published_at} timezone={site.timezone} />
-                </div>
-                <div className="mt-4 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-                  <span className="truncate">
-                    {site.language === "ar" ? "Arabic (RTL)" : "English"}
-                    {site.niche_name ? ` · ${site.niche_name}` : ""}
-                  </span>
-                  <span className="shrink-0 truncate">{site.timezone}</span>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         ) : (
           <EmptyState

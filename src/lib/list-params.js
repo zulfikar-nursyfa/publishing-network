@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { humanLabel } from "./list-labels";
 
-export const PAGE_SIZES = [25, 50, 100];
+const PAGE_SIZES = [25, 50, 100];
 const integer = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(1_000_000));
 const day = z.iso.date().refine((value) => value >= "1900-01-01" && value <= "9998-12-31");
 const parse = (schema, value, fallback) => {
@@ -20,9 +20,10 @@ export const enumFilter = (label, values, column, fallback = "all") => ({
 export function parseListParams(input, config) {
   if (config.legacyArchived && input.status === undefined && parse(z.enum(["0", "1"]), input.archived, "0") === "1")
     input = { ...input, status: "archived" };
+  const pageSizes = config.pageSizes ?? PAGE_SIZES;
   const defaults = {
     page: 1,
-    size: 25,
+    size: pageSizes[0],
     sort: config.defaultSort,
     direction: config.defaultDirection ?? "desc",
     q: "",
@@ -32,7 +33,7 @@ export function parseListParams(input, config) {
   };
   const values = {
     page: parse(integer, input.page, 1),
-    size: parse(z.enum(["25", "50", "100"]).transform(Number), input.size, 25),
+    size: parse(z.enum(pageSizes.map(String)).transform(Number), input.size, defaults.size),
     sort: parse(z.enum(Object.keys(config.sorts)), input.sort, defaults.sort),
     direction: parse(z.enum(["asc", "desc"]), input.direction, defaults.direction),
     q: parse(z.string().trim().max(200), input.q, ""),
@@ -64,6 +65,7 @@ export function parseListParams(input, config) {
     ...values,
     defaults,
     config,
+    pageSizes,
     filtered: Boolean(
       values.q ||
       values.period !== "all" ||

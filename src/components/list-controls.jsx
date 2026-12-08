@@ -1,7 +1,7 @@
 import { ListLink as Link } from "./list-link";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { EmptyState, Th, buttonClass, inputClass, cn } from "./ui";
-import { listHref, clearListHref, PAGE_SIZES } from "@/lib/list-params";
+import { listHref, clearListHref } from "@/lib/list-params";
 import { FilterPopover } from "./filter-popover";
 import { humanLabel, sortLabel, dateLabels } from "@/lib/list-labels";
 import { ListForm, DateFilters } from "./list-form";
@@ -166,7 +166,7 @@ export function Pagination({ path, state, count }) {
       >
         <HiddenState state={state} except={["size"]} />
         <label className="whitespace-nowrap text-xs text-muted-foreground" htmlFor="list-size">
-          Rows per page
+          {state.config.pageSizeLabel ?? "Rows per page"}
         </label>
         <select
           id="list-size"
@@ -174,7 +174,7 @@ export function Pagination({ path, state, count }) {
           defaultValue={state.size}
           className={cn(inputClass, "w-24 min-w-24 shrink-0 pr-9")}
         >
-          {PAGE_SIZES.map((size) => (
+          {state.pageSizes.map((size) => (
             <option key={size}>{size}</option>
           ))}
         </select>

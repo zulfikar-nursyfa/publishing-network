@@ -124,7 +124,7 @@ export default async function NetworkPage() {
             icon={BellRing}
             id="alerts"
             title="Alerts"
-            description="Emails about budget, publishing and draft failures. Checked every 15 minutes; one email per new problem."
+            description="Publishing and draft issues are grouped in one email at 8:00 p.m. Cairo time. Budget alerts are checked every 15 minutes."
             actions={
               <Link
                 href="/network/alerts?website=all"

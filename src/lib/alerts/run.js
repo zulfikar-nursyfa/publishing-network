@@ -1,7 +1,7 @@
 import "server-only";
 import { serverEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { findAlerts } from "./checks";
+import { findBudgetAlerts } from "./checks";
 import { emailConfigured, sendEmail } from "./email";
 
 export function alertEmail(alerts) {
@@ -17,7 +17,7 @@ export function alertEmail(alerts) {
 }
 
 /**
- * Emails new problems to the network's alert recipients, in one message per run. Keys are
+ * Emails new budget alerts to the network's alert recipients, in one message per run. Keys are
  * claimed before sending so overlapping runs never send the same alert twice; if the email
  * fails, the claims are released and the next run tries again.
  */
@@ -28,7 +28,7 @@ export async function runAlerts() {
   if (!settings.alert_emails.length) return { skipped: "No alert recipients" };
   if (!emailConfigured()) return { skipped: "Email is not configured" };
 
-  const found = await findAlerts(db);
+  const found = await findBudgetAlerts(db);
   if (!found.length) return { sent: 0 };
   const { data: claimed, error: claimError } = await db
     .from("alerts")

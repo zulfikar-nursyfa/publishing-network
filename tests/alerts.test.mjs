@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findAlerts } from "@/lib/alerts/checks";
+import { findBudgetAlerts } from "@/lib/alerts/checks";
+import { findDailyIssues } from "@/lib/alerts/daily-issues";
 import { alertMutingSchema } from "@/lib/validation";
 import { automationFixture } from "./automation-fixture.mjs";
 
 const now = new Date("2026-10-22T12:00:00Z");
+const window = { from: "2026-10-21T17:00:00.000Z", to: "2026-10-22T17:00:00.000Z" };
 
 function fixture() {
   const sites = [
@@ -18,6 +20,7 @@ function fixture() {
     status: "failed",
     updated_at: now.toISOString(),
     slot_at: now.toISOString(),
+    story_title: "A story",
     step: "draft",
     article_id: `article-${site.id}`,
     attempt_count: 2,
@@ -33,22 +36,24 @@ function fixture() {
     ],
     publish_slots: structuredClone(problems),
     publications: structuredClone(problems),
-    jobs: structuredClone(problems),
+    job_list: structuredClone(problems),
   });
 }
 
 test("muted and archived websites produce no alerts while live websites and network budgets still do", async () => {
-  const alerts = await findAlerts(fixture(), now);
-  assert.equal(
-    alerts.some((alert) => ["test", "archived"].includes(alert.website_id)),
-    false,
+  const db = fixture();
+  const [alerts, groups] = await Promise.all([findBudgetAlerts(db, now), findDailyIssues(db, window)]);
+  assert.deepEqual(
+    alerts.map((alert) => alert.website_id),
+    ["live", null],
   );
   assert.deepEqual(
-    alerts
-      .filter((alert) => alert.website_id === "live")
-      .map((alert) => alert.kind)
-      .sort(),
-    ["budget", "job", "publication", "slot"],
+    groups.map(({ site }) => site.id),
+    ["live"],
+  );
+  assert.deepEqual(
+    groups[0].issues.map(({ kind }) => kind),
+    ["slot", "job", "publication"],
   );
   const network = alerts.find((alert) => alert.website_id === null);
   assert.equal(network.key, "budget:network:2026-10:100");
@@ -58,20 +63,18 @@ test("muted and archived websites produce no alerts while live websites and netw
 test("unmuting recomputes current problems without replaying resolved or expired failures", async () => {
   const db = fixture();
   assert.equal(
-    (await findAlerts(db, now)).some((alert) => alert.website_id === "test"),
+    (await findDailyIssues(db, window)).some(({ site }) => site.id === "test"),
     false,
   );
   db.tables.websites.find((site) => site.id === "test").alerts_muted = false;
-  db.tables.jobs.find((job) => job.website_id === "test").status = "succeeded";
+  db.tables.job_list.find((job) => job.website_id === "test").status = "succeeded";
   db.tables.publish_slots.find((slot) => slot.website_id === "test").updated_at = "2026-10-20T12:00:00Z";
-  const alerts = await findAlerts(db, now);
+  const groups = await findDailyIssues(db, window);
   assert.deepEqual(
-    alerts
-      .filter((alert) => alert.website_id === "test")
-      .map((alert) => alert.kind)
-      .sort(),
-    ["budget", "publication"],
+    groups.find(({ site }) => site.id === "test").issues.map(({ kind }) => kind),
+    ["publication"],
   );
+  assert.ok((await findBudgetAlerts(db, now)).some(({ website_id }) => website_id === "test"));
 });
 
 test("alert muting validates UUID arrays, deduplicates selections and accepts unmuting every site", () => {

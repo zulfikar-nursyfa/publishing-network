@@ -238,7 +238,7 @@ export default async function WebsitePage({ params, searchParams }) {
               </thead>
               <tbody>
                 {result.data.map((slot) => (
-                  <tr key={slot.id}>
+                  <tr key={slot.id} id={`slot-${slot.id}`}>
                     <Td>{formatDateTime(slot.slot_at, website.timezone)}</Td>
                     <Td>
                       <Badge tone={slot.status === "failed" ? "red" : slot.status === "published" ? "green" : "amber"}>

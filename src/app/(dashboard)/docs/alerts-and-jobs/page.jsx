@@ -11,8 +11,9 @@ export default function AlertsAndJobsGuidePage() {
     >
       <Section title="What the alert emails mean">
         <p>
-          Alerts are checked every 15 minutes and new problems are grouped into one email. Recipients must be saved and
-          email delivery configured. A problem is normally emailed once, not on every check.
+          The daily issue email is scheduled for 8:00 p.m. Cairo time and groups publishing and draft problems by
+          website. It goes to the alert recipients when there are issues to report. Budget alerts are checked every
+          15 minutes.
         </p>
         <List>
           <li>
@@ -32,9 +33,10 @@ export default function AlertsAndJobsGuidePage() {
           </li>
         </List>
         <p>
-          Failure checks look at problems updated within the last 24 hours; budget checks use the current month.
-          Archived and muted websites are left out of website alerts. Muted-site spending still counts toward network
-          budget alerts.
+          The digest covers problems recorded between daily cutoffs that still need attention. A slot that fails at
+          or after 8:00 p.m. Cairo time appears in the next digest if it still needs attention. Budget checks use the
+          current month. Archived and muted websites are left out of website alerts. Muted-site spending still counts
+          toward network budget alerts.
         </p>
         <p>
           Administrators manage <Path>Network settings → Alerts</Path>. Search Muted websites to stop a test site&apos;s

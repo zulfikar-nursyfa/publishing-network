@@ -66,7 +66,13 @@ export const warnedArticle = (state, saved) =>
 export function warningSnapshot({ warning, article, evidence, language, kind, today }) {
   const snapshot = {
     article: checkedArticle(article),
-    evidence: evidence.map(({ url, text }) => ({ url, text })),
+    evidence: evidence.map(({ url, text, title, publisher, published_at }) => ({
+      url,
+      text,
+      ...(title ? { title } : {}),
+      ...(publisher ? { publisher } : {}),
+      ...(published_at ? { published_at } : {}),
+    })),
     language,
     kind,
     today,

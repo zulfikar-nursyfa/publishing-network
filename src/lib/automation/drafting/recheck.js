@@ -143,6 +143,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
     ),
   });
   const copied = copiedPassages(article, state.recheck_evidence);
+  const checkedAt = new Date();
   state.warnings = recheckedWarnings(
     state.warnings,
     [
@@ -152,6 +153,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
       ...textWarnings(article, state.recheck_evidence, {
         language: context.website.language,
         kind: networkKindFor(context.website),
+        today: checkedAt,
       }),
     ],
     {
@@ -164,7 +166,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   state.checked_evidence = state.recheck_evidence;
   state.checked_article = checkedArticle(article);
   // Verdicts given before this on warnings worded the same every check were about the old result.
-  state.checked_at = new Date().toISOString();
+  state.checked_at = checkedAt.toISOString();
   delete state.recheck_evidence;
   delete state.recheck_skipped;
   const imageNeeded = !article.hasImage && EDITABLE.includes(article.status);

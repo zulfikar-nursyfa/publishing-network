@@ -26,17 +26,18 @@ const figures = (text) => latinDigits(text).match(FIGURE) ?? [];
  */
 export function unsourcedFigures(article, evidence) {
   const text = readerText(article);
+  const sources = evidence.map((page) => [page.title, page.text].filter(Boolean).join("\n"));
   // Any digits in a source count, even inside a word: "Hub71" supports "هوب 71", and Arabic "و26%" means "and 26%".
   // Numbers the sources write another way count too: "twenty", "11 ألفًا و712", "650 ألف", "nine in ten".
   const known = new Set([
-    ...evidence.flatMap((page) => latinDigits(page.text).match(/\d+(?:\.\d+)?/g) ?? []),
+    ...sources.flatMap((source) => latinDigits(source).match(/\d+(?:\.\d+)?/g) ?? []),
     // "97.655 visitors" is 97,655 in European writing (PM review 2 Dec); the decimal reading stays known too.
-    ...evidence.flatMap((page) =>
-      (latinDigits(page.text).match(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.])/g) ?? []).map((figure) =>
+    ...sources.flatMap((source) =>
+      (latinDigits(source).match(/(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.])/g) ?? []).map((figure) =>
         figure.replace(/\./g, ""),
       ),
     ),
-    ...numberPhrases(sourceText(evidence)).map(({ value }) => value),
+    ...numberPhrases(sources.join("\n")).map(({ value }) => value),
   ]);
   // And the reverse: "650 ألف" in the article where the source says "650,000" (PM review 22 Nov).
   const written = new Set(
@@ -44,7 +45,16 @@ export function unsourcedFigures(article, evidence) {
       .filter(({ value }) => known.has(value))
       .flatMap(({ figures }) => figures),
   );
-  const used = figures(text).filter((figure) => figure.length > 1 && !written.has(figure));
+  // A source can write a time as noon or midnight without spelling out the digits of 12:00.
+  const sourceWords = sources.join("\n").toLowerCase();
+  const hasRamadanCity = /العاشر من رمضان/u.test(sourceWords);
+  const numericText = text.replace(/\b12:00\s*([ap])\.?m\.?\b/gi, (time, meridiem) => {
+    const equivalent = meridiem.toLowerCase() === "p" ? /\bnoon\b|ظهرًا|ظهراً/u : /\bmidnight\b|منتصف الليل/u;
+    return equivalent.test(sourceWords) ? "" : time;
+  });
+  const used = figures(hasRamadanCity ? numericText.replace(/\b10th of Ramadan\b/gi, "") : numericText).filter(
+    (figure) => figure.length > 1 && !written.has(figure),
+  );
   return [...new Set(used.filter((figure) => !known.has(figure)))];
 }
 
@@ -130,16 +140,23 @@ const isArabic = (text) => {
  * strategy's name in Arabic guillemets, which only the AI verifier can judge (PM review 19 Nov).
  */
 export function unsourcedQuotes(article, evidence) {
-  const pages = evidence.map((page) => ({ arabic: isArabic(page.text), text: ` ${words(page.text).join(" ")} ` }));
+  const wordSequence = (value) => ` ${words(value).join(" ")} `;
+  const pages = evidence.map(({ title, text }) => ({
+    arabic: isArabic(text),
+    text: wordSequence(text),
+    title: wordSequence(title ?? ""),
+  }));
   return [...readerText(article).matchAll(QUOTED)]
     .map((match) => match[1].trim())
     .filter((quote) => {
       const quoteWords = words(quote);
       const sameScript = pages.filter((page) => page.arabic === isArabic(quote));
+      const sequence = wordSequence(quote);
       return (
         quoteWords.length >= 4 &&
         sameScript.length > 0 &&
-        !sameScript.some((page) => page.text.includes(` ${quoteWords.join(" ")} `))
+        !sameScript.some((page) => page.text.includes(sequence)) &&
+        !pages.some((page) => page.title.includes(sequence))
       );
     });
 }
@@ -189,22 +206,40 @@ const wordForms = (word) => [
   word.replace(/i([sz])(?=ations?$|e[sd]?$|ing$)/, (_, letter) => (letter === "s" ? "iz" : "is")),
 ];
 
+const COUNTRY_NAMES = [
+  [/\bUnited States(?: of America)?\b/gi, /\b(?:US|USA)\b/g],
+  [/\bUnited Kingdom\b/gi, /\bUK\b/g],
+  [/\bUnited Arab Emirates\b/gi, /\bUAE\b/g],
+  [/\b(?:Kingdom of )?Saudi Arabia\b/gi, /\bKSA\b/g],
+];
+
+const undotInitials = (text) =>
+  text.replace(/(?<![\p{L}\p{N}])(?:[A-Z]\.){2,}(?!\p{L})/gu, (match) => `${match.slice(0, -1).replaceAll(".", "")}.`);
+
 /**
  * Capitalised words (outside sentence starts) that no source uses in any form: misspelt or invented
  * names, places and organisations. English only, and skipped when the sources are mostly in another script.
  * Title-case headlines are skipped; their names nearly always recur in the body, where they are checked.
  */
 export function unknownNames(article, evidence, language) {
-  const sources = sourceText(evidence);
+  const sources = undotInitials(evidence.map((page) => [page.title, page.publisher, page.text].join("\n")).join("\n"));
   const letters = sources.match(/\p{L}/gu)?.length ?? 0;
   const latin = sources.match(/\p{Script=Latin}/gu)?.length ?? 0;
   if (language === "ar" || latin < letters / 2) return [];
   // "AED240" splits into the currency and the figure, so it is not read as a name.
-  const text = latinDigits(readerText(article));
+  const text = undotInitials(latinDigits(readerText(article)));
   const known = new Set([...words(sources), ...expandedAcronyms(text, sources)]);
-  return text
+  let names = text
     .split("\n")
     .filter((line) => !isTitleCase(line))
+    .join("\n");
+  for (const [full, short] of COUNTRY_NAMES) {
+    const mentioned = (pattern) => !sources.matchAll(pattern).next().done;
+    if (mentioned(short)) names = names.replace(full, "source country");
+    if (mentioned(full)) names = names.replace(short, "source country");
+  }
+  return names
+    .split("\n")
     .flatMap((line) => line.split(/(?<=[.!?:;])\s+|["“”«»]/u))
     .flatMap((sentence) => (sentence.match(/[\p{L}\p{N}]+/gu) ?? []).slice(1))
     .filter(
@@ -295,7 +330,9 @@ const SUPERLATIVES = [
   // Rankings and comparisons, such as an invented "top four financial centres".
   /\b(?:top (?:\d+|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty|hundred)|ranked|ranks|ranking|number one|(?:second|third)-(?:largest|biggest)|foremost|(?:one of|among) the (?:largest|biggest|leading|top|best|most|fastest))\b/giu,
   // Not الأعلى or رائد: "المجلس الأعلى" (Supreme Council) and "رائد أعمال" (entrepreneur) are common.
-  /(?:الأكبر|الأضخم|الأسرع|قياسي|تاريخي|غير مسبوق|الأول من نوعه|نقلة نوعية|ضمن أفضل|من بين أكبر|ضمن أكبر|المرتبة)/gu,
+  /(?:الأكبر|الأضخم|الأسرع|تاريخي|غير مسبوق|الأول من نوعه|نقلة نوعية|ضمن أفضل|من بين أكبر|ضمن أكبر|المرتبة)/gu,
+  // Arabic قياسي also means standard. Check it for a claimed record or a record-breaking result.
+  /(?<=(?:رقم|الرقم|أرقام|وقت|زمن|مستوى|معدل|ارتفاع|زيادة|نمو|انخفاض|تراجع|أداء)\s)(?:ال)?قياسي/gu,
 ];
 
 // Arabic wording in a source that supports an English claim, for English drafts of Arabic sources.
@@ -312,13 +349,27 @@ const AR_SUPERLATIVES = [
   [/milestone/, /محطة|إنجاز/],
 ];
 
+const EN_SUPERLATIVES = [
+  [/^الأكبر$/u, /\b(?:largest|biggest|greatest)\b/u],
+  [/^الأسرع$/u, /\bfastest(?:-growing)?\b/u],
+  [
+    /^(?:ال)?قياسي$/u,
+    /\b(?:set|broke|break|new|course|world|previous|spending) (?:a |the )?record\b|\brecord[- ](?:breaking|high|low)\b/u,
+  ],
+  [/^الأول من نوعه$/u, /\bfirst[- ]of[- ]its[- ]kind\b|\bfirst[- ]ever\b/u],
+];
+
 /** Claims of size, records, rankings or firsts ("largest", "top four") that no source makes. */
 export function addedSuperlatives(article, evidence) {
   const sources = normalise(sourceText(evidence));
-  return SUPERLATIVES.flatMap((pattern) => readerText(article).match(pattern) ?? [])
+  const text = readerText(article).replace(/(?:الجزء|الأخ|شقيق(?:ه|ها)) الأكبر/gu, "");
+  return SUPERLATIVES.flatMap((pattern) => text.match(pattern) ?? [])
     .map((term) => normalise(term))
     .filter(
-      (term) => !sources.includes(term) && !AR_SUPERLATIVES.some(([en, ar]) => en.test(term) && ar.test(sources)),
+      (term) =>
+        !sources.includes(term) &&
+        !AR_SUPERLATIVES.some(([en, ar]) => en.test(term) && ar.test(sources)) &&
+        !EN_SUPERLATIVES.some(([ar, en]) => ar.test(term) && en.test(sources)),
     );
 }
 
@@ -345,13 +396,14 @@ export function addedCausalLinks(article, evidence) {
 // Words that make a figure a capacity, target, estimate or bound rather than a result. Not "may": the month.
 const QUALIFIERS = [
   // "Over" and "under" only before a figure: "rose 32.9% over the past year" names a period, not "more than".
-  /\b(?:up to|as many as|capacity|capable|able to|aims?|aiming|aimed|targets?|targeting|targeted|goals?|expected|expects?|projected|forecasts?|planned|plans?|proposed|potential|estimated|estimates?|could|might|about|around|approximately|nearly|almost|roughly|more than|at least|less than|fewer than)\b|\b(?:over|under)(?= \d)/u,
+  /\b(?:up to|as many as|capacity|capable|able to|aims?|aiming|aimed|targets?|targeting|targeted|expected|expects?|projected|forecasts?|planned|plans?|proposed|potential|estimated|estimates?|could|might|about|around|approximately|nearly|almost|roughly|more than|at least|less than|fewer than|upwards? of|in excess of|exceed(?:s|ed|ing)?|maximum|no (?:more|greater) than)\b|\b(?:over|under)(?= \d)/u,
+  /\bgoals?\b/u,
   // "حتى" is "up to" only right before the figure: "حتى الحوض 49" is "to Basin 49", "من 6 حتى 16" a range.
-  /(?:حتى(?= \d)|نحو|حوالي|قرابة|أكثر من|ما يزيد|أقل من|ما يصل|[يت]صل إلى|طاقة|قدرة|استيعاب|يستهدف|تستهدف|هدف|متوقع|يتوقع|مخطط|تقدير|محتمل)/u,
+  /(?:حتى(?= \d)|نحو|حوالي|قرابة|أكثر من|ما يزيد|أقل من|ما يصل|[يت]صل (?:سرعته )?إلى|تمتد إلى|طاقة|قدرة|بسعة|استيعاب|يستهدف|تستهدف|استهداف|هدف|متوقع|يتوقع|توقعات|مخطط|تقدير|محتمل|[يت]?تجاوز\p{L}*|دون(?= \d)|[يت]قارب|حد أمثل)/u,
 ];
 // A bound just before the next figure is that figure's: in "100 representing more than 75", "more than" is 75's.
 const NEXT_FIGURES_BOUND =
-  /\s(?:up to|as many as|about|around|approximately|nearly|almost|roughly|more than|at least|less than|fewer than|over|under|حتى|نحو|حوالي|قرابة|أكثر من|ما يزيد(?: عن| على)?|أقل من|(?:ما )?[يت]صل إلى)$/u;
+  /\s(?:up to|as many as|about|around|approximately|nearly|almost|roughly|more than|at least|less than|fewer than|over|under|upwards? of|in excess of|exceed(?:s|ed|ing)?|no (?:more|greater) than|حتى|نحو|حوالي|قرابة|أكثر من|ما يزيد(?: عن| على)?|أقل من|(?:ما )?[يت]صل (?:سرعته )?إلى|تمتد إلى|[يت]?تجاوز\p{L}*|دون|(?:ما )?[يت]قارب)$/u;
 const qualifierIn = (context) => QUALIFIERS.map((pattern) => context.match(pattern)?.[0]).find(Boolean);
 
 /**
@@ -362,7 +414,8 @@ const qualifierIn = (context) => QUALIFIERS.map((pattern) => context.match(patte
 function figureContexts(text, ahead = 4) {
   const contexts = new Map();
   for (const clause of latinDigits(normalise(text)).split(/[;:!?،؛]|[.,](?=\s|$)/u)) {
-    const tokens = clause.match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+/gu) ?? [];
+    // In "10 goals in 20 appearances", goals are the unit for 10.
+    const tokens = clause.replace(/(?<=\d )goals?\b/g, "").match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+/gu) ?? [];
     const isFigure = (token) => /^\d/.test(token);
     tokens.forEach((token, index) => {
       if (!isFigure(token) || token.length < 2 || /^(?:19|20)\d\d$/.test(token)) return;
@@ -371,6 +424,13 @@ function figureContexts(text, ahead = 4) {
       let end = index + 1;
       while (end < Math.min(tokens.length, index + 1 + ahead) && !isFigure(tokens[end])) end++;
       let context = tokens.slice(start, end).join(" ");
+      // In an increase "from 57 to 140", the projection belongs to the endpoint.
+      if (isFigure(tokens[end] ?? "") && tokens[index - 1] === "from" && tokens[index + 1] === "to") context = token;
+      if (tokens[index - 1] === "to" && isFigure(tokens[index - 2] ?? "") && tokens[index - 3] === "from") {
+        const beforeRange = tokens.slice(Math.max(0, index - 9), index - 3);
+        const prefix = beforeRange.slice(beforeRange.findLastIndex(isFigure) + 1).join(" ");
+        context = `${prefix} ${context}`;
+      }
       if (isFigure(tokens[end] ?? "")) context = context.replace(NEXT_FIGURES_BOUND, "");
       if (isFigure(tokens[start - 1] ?? "")) context = context.replace(/^حتى /u, "");
       contexts.set(token, [...(contexts.get(token) ?? []), context]);
@@ -390,17 +450,18 @@ export function droppedQualifiers(article, evidence) {
   return [...figureContexts(readerText(article), 8)].flatMap(([figure, contexts]) => {
     const qualifiers = (sources.get(figure) ?? []).map(qualifierIn);
     const qualifier = qualifiers.every(Boolean) && qualifiers[0];
-    return qualifier && !contexts.some(qualifierIn) ? [`${figure} (sources: "${qualifier}")`] : [];
+    const hasCapacityUnit = qualifier === "capacity" && contexts.some((context) => /\d quarts?\b/u.test(context));
+    return qualifier && !hasCapacityUnit && !contexts.some(qualifierIn) ? [`${figure} (sources: "${qualifier}")`] : [];
   });
 }
 
 // How a programme or event is delivered. Bare "remote" and "virtual" are left out ("remote areas", "virtual reality").
 const DELIVERY_MODES = [
-  /\b(?:online|virtual|remote)\s+(?:training|courses?|programmes?|programs?|sessions?|learning|platform|events?|workshops?|classes|modules?|forums?|meetings?|summit|conference|participation|tours?)\b|\b(?:held|delivered|conducted|offered|run|hosted|taught|attended|took place|takes place|taking place)\s+(?:entirely |fully |exclusively )?(?:online|virtually|remotely)\b|\bhybrid\b|\bwebinars?\b|\blive-?stream(?:ed|ing)?\b/giu,
-  /عن بُ?عد|افتراضي|افتراضية|عبر الإنترنت|عبر الانترنت|منصة رقمية|منصة إلكترونية/gu,
+  /\b(?:online|virtual|remote)\s+(?:training|courses?|programmes?|programs?|sessions?|learning|events?|workshops?|classes|modules?|forums?|meetings?|summit|conference|participation|tours?)\b|\bhybrid\s+(?:courses?|conferences?|events?|sessions?|meetings?|workshops?|classes|formats?)\b|\b(?:held|delivered|conducted|offered|run|hosted|taught|attended|took place|takes place|taking place)\s+(?:entirely |fully |exclusively )?(?:online|virtually|remotely)\b|\bwebinar\b|\blive-?stream(?:ed|ing)?\b(?!\s+camera\b)/giu,
+  /عن بُ?عد|افتراضي|افتراضية|عبر الإنترنت|عبر الانترنت/gu,
 ];
 const MODE_WORDS =
-  /\bonline\b|\bvirtual(?:ly)?\b|\bremote(?:ly)?\b|\bhybrid\b|\bwebinars?\b|\blive-?stream|\bdigital(?:ly)?\b|عن بُ?عد|افتراضي|الإنترنت|الانترنت|رقمي|إلكتروني/iu;
+  /\bonline\b|\bvirtual(?:ly)?\b|\bremote(?:ly)?\b|\bhybrid (?:events?|courses?|conferences?|formats?|meetings?|sessions?|workshops?|classes|training)\b|\bwebinars?\b|\blive-?stream|عن بُ?عد|افتراضي|الإنترنت|الانترنت|بث (?:مباشر|حي)/iu;
 
 /** The sources say a programme is online and the article never does, so readers assume people attended in person. */
 export function droppedFormat(article, evidence) {
@@ -423,7 +484,7 @@ const ACTIONS = [
   [
     /^launch(?:es|ed|ing)?$/,
     /^(?:unveil(?:s|ed|ing)?|introduc(?:e|es|ed|ing|tion)|debut(?:s|ed)?|rollout|start(?:s|ed|ing)?|initiat(?:e|es|ed|ing))$/,
-    /أطلق|اطلق|إطلاق|اطلاق|دشن|تدشين|طرح|انطلق|انطلاق|بدء|بدأ|إنشاء|انشاء/,
+    /أطلق|اطلق|إطلاق|اطلاق|دشن|تدشين|طرح|انطلق|انطلاق|بدء|بدأ|إنشاء|انشاء|افتتح|افتتاح/,
   ],
   [/^complet(?:e|es|ed|ing|ion)$/, /^reach(?:es|ed|ing)?$/, /أكمل|اكمل|استكمال|إتمام|اتمام|أتم|إنجاز|أنجز/],
   [/^finali[sz](?:e|es|ed|ing)$/, /إتمام|اتمام|أتم|نهائي/],
@@ -439,10 +500,10 @@ const ACTIONS = [
   [/^inaugurat(?:e|es|ed|ing|ion)$/, /افتتح|افتتاح|دشن|تدشين/],
   [/^open(?:s|ed|ing)$/, /افتت|فتح/],
   [/^commenc(?:e|es|ed|ing|ement)$/, /بدأ|بدء|انطلق|انطلاق|شرع/],
-  [/^partnerships?$/, /شراك/],
+  [/^partnerships?$/, /^collaborat(?:e|es|ed|ing|ion|ions)$/, /شراك/],
   [/^commit(?:s|ted|ting|ment|ments)$/, /لتزم|لتزام/],
   [/^pledg(?:e|es|ed|ing)$/, /تعهد/],
-  [/^attend(?:s|ed|ing|ance|ees?)$/, /حضر|حضور|شارك|مشارك/],
+  [/^attend(?:s|ed|ing|ance|ees?)$/, /^participa(?:te|tes|ted|ting|tion|nts?)$/, /حضر|حضور|شارك|مشارك/],
   [/^host(?:s|ed|ing)$/, /ضاف|ضيف/],
   [/^(?:led|headed|chaired|presided)$/, /رأس|رئاس|قاد|يقود/],
   [/^tour(?:s|ed|ing)?$/, /جول|تفقد/],
@@ -450,13 +511,15 @@ const ACTIONS = [
 
 // "Its opening cycle" is the first cycle, not something that opened (PM review 22 Nov).
 const FIRST_OF =
-  /\bopening (?=(?:cycle|round|edition|season|session|phase|stage|batch|cohort|day|week|month|quarter|year|remarks|speech|address|keynote)s?\b)/giu;
+  /\bopening (?=(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) )?(?:cycle|round|edition|season|session|phase|stage|batch|cohort|day|week|month|quarter|year|remarks|speech|address|keynote)s?\b)/giu;
+const OTHER_SENSES =
+  /\b(?:opening (?=settings\b|at \p{Sc})|signs (?=of\b)|complete (?=waiver\b)|completed (?=months\b)|established (?=support networks?\b))|\b(?:does|did) not establish\b/giu;
 
 /** "Signed", "launched", "attended", "toured": outcomes, roles and presence no source states. */
 export function addedActions(article, evidence) {
   const sourceWords = [...new Set(words(sourceText(evidence)))];
   const missing = ACTIONS.filter((family) => !sourceWords.some((word) => family.some((pattern) => pattern.test(word))));
-  const text = readerText(article).replace(FIRST_OF, "");
+  const text = readerText(article).replace(FIRST_OF, "").replace(OTHER_SENSES, "");
   return [...new Set(words(text))].filter((word) => missing.some(([flagged]) => flagged.test(word)));
 }
 
@@ -464,6 +527,7 @@ const MONTH =
   "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?(?!\\p{L})";
 const DAYS =
   "(\\d{1,2})(?:st|nd|rd|th)?(?:\\s*(?:-|–|—|to|and|until|through|إلى|الى|و|حتى)\\s*(\\d{1,2})(?:st|nd|rd|th)?)?";
+const DATE_START = "(?<![\\p{L}\\p{N}]-)(?<![\\d.])";
 // shortcut: French is the only other Latin-script source language seen so far (Carmila, 17 Nov); add others as they appear.
 const FR_MONTHS = [
   "janvier",
@@ -480,11 +544,15 @@ const FR_MONTHS = [
   "décembre|decembre",
 ];
 const DATES = [
-  { pattern: new RegExp(`(?<!\\d)${DAYS}\\s+(?:of\\s+)?${MONTH}`, "giu"), groups: [1, 2, 3] },
-  { pattern: new RegExp(`${MONTH}\\s+${DAYS}(?!\\d)`, "giu"), groups: [2, 3, 1] },
-  { pattern: new RegExp(`(?<!\\d)${DAYS}\\s+(${AR_MONTHS.join("|")})`, "gu"), groups: [1, 2, 3], names: AR_MONTHS },
+  { pattern: new RegExp(`${DATE_START}${DAYS}\\s+(?:of\\s+)?${MONTH}`, "giu"), groups: [1, 2, 3] },
+  { pattern: new RegExp(`(?<!\\p{L})${MONTH}\\s+${DAYS}(?!\\d)`, "giu"), groups: [2, 3, 1] },
   {
-    pattern: new RegExp(`(?<!\\d)${DAYS}\\s+(${FR_MONTHS.join("|")})(?!\\p{L})`, "giu"),
+    pattern: new RegExp(`${DATE_START}${DAYS}\\s+(${AR_MONTHS.join("|")})(?!\\p{L})`, "gu"),
+    groups: [1, 2, 3],
+    names: AR_MONTHS,
+  },
+  {
+    pattern: new RegExp(`${DATE_START}${DAYS}\\s+(${FR_MONTHS.join("|")})(?!\\p{L})`, "giu"),
     groups: [1, 2, 3],
     names: FR_MONTHS,
   },
@@ -534,7 +602,7 @@ export function publishedKey(page) {
 
 // A month followed by a year, with or without a day between ("June 2026", "November 20, 2026").
 const MONTH_YEARS = [
-  { pattern: new RegExp(`${MONTH}(?:\\s+${DAYS})?,?\\s+(\\d{4})(?!\\d)`, "giu") },
+  { pattern: new RegExp(`(?<!\\p{L})${MONTH}(?:\\s+${DAYS})?,?\\s+(\\d{4})(?!\\d)`, "giu") },
   { pattern: new RegExp(`(${AR_MONTHS.join("|")})\\s+(\\d{4})(?!\\d)`, "gu"), names: AR_MONTHS },
   { pattern: new RegExp(`(${FR_MONTHS.join("|")})\\s+(\\d{4})(?!\\d)`, "giu"), names: FR_MONTHS },
 ];
@@ -551,13 +619,18 @@ const monthYearsIn = (text) =>
  * and years no source gives with that month ("June 2026" where the source says "in June").
  */
 export function unsourcedDates(article, evidence) {
-  const sources = sourceText(evidence);
+  const sources = evidence.map((page) => [page.title, page.text].join("\n")).join("\n");
   const known = new Set(datesIn(sources, true).map(({ key }) => key));
   for (const page of evidence) if (publishedKey(page)) known.add(publishedKey(page));
   const knownYears = new Set(monthYearsIn(sources).map(({ key }) => key));
   for (const page of evidence) {
     const date = page.published_at && new Date(page.published_at);
-    if (date && !Number.isNaN(date.getTime())) knownYears.add(`${date.getUTCMonth()}-${date.getUTCFullYear()}`);
+    if (!date || Number.isNaN(date.getTime())) continue;
+    knownYears.add(`${date.getUTCMonth()}-${date.getUTCFullYear()}`);
+    if (/\blast month\b|الشهر الماضي/iu.test(page.text)) {
+      const previous = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1));
+      knownYears.add(`${previous.getUTCMonth()}-${previous.getUTCFullYear()}`);
+    }
   }
   const text = readerText(article);
   return [
@@ -567,7 +640,7 @@ export function unsourcedDates(article, evidence) {
 }
 
 const AI_TEXT = [
-  /\b(?:as an ai|language model|the (?:provided|supplied|given|collected) (?:sources?|evidence|pages?|data|articles?|research)|according to the (?:evidence|research|data provided|sources provided)|lorem ipsum|placeholder|insert [a-z ]{1,30} here|research\.unresolved|DATA\.\w+)\b/giu,
+  /\b(?:as an ai|language model|the (?:provided|supplied|given|collected) (?:sources?|evidence|pages?|data|articles?|research)|according to the (?:data provided|sources provided)|lorem ipsum|placeholder|insert [a-z ]{1,30} here|research\.unresolved|DATA\.\w+)\b/giu,
   /\[[^\]]{0,40}\b(?:name|insert|date|number|figure|source|company|tbd|tbc|placeholder)\b[^\]]{0,40}\]|\b(?:TBD|TBC|XX+)\b/gu,
   /(?:المصادر|الأدلة|البيانات|الصفحات) (?:المقدمة|المرفقة|المتاحة|المزودة|المجمعة)|نموذج لغوي|بصفتي (?:ذكاء|نموذج)/gu,
 ];

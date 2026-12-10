@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { latinDigits } from "./numbers";
 import { datedOnPublication, datesIn, publishedKey, textWarnings, words } from "./text-checks";
 
 const sourceUrls = z.array(z.url()).min(1).max(4);
@@ -291,7 +292,8 @@ export function checkDraft(
 }
 
 // Not after an abbreviation ("Dr. Herrmann") or before a lowercase word ("U.S. officials").
-const SENTENCE_END = /(?<!\b(?:Dr|Mr|Mrs|Ms|St|No|Co|Inc|Ltd|Jr|Sr|vs|U\.S|U\.K|e\.g|i\.e)\.)(?<=[.!?؟])\s+(?!\p{Ll})/u;
+const SENTENCE_END =
+  /(?<!\b(?:Dr|Mr|Mrs|Ms|St|No|Co|Inc|Ltd|Jr|Sr|vs|e\.g|i\.e)\.)(?<!\b(?:\p{Lu}\.){2,})(?<!\b\p{Lu}\p{Ll}+ \p{Lu}\.)(?<=[.!?؟])\s+(?!\p{Ll})/u;
 
 export const FIELD_LABELS = {
   title: "headline",
@@ -347,48 +349,100 @@ function sentenceNames(text, sentences) {
  * counts as unsupported: the verifier has to show its support, not only assert it. With the draft's
  * sentences, each one needs its own verdict and is reported in the draft's words, never the verifier's.
  */
-const quoteParts = (claim) =>
-  (claim.source_quote ?? "")
+const quoteWords = (text) => words(text).join(" ");
+
+function quoteParts(claim, evidence = []) {
+  const quote = claim.source_quote?.trim();
+  if (!quote) return [];
+  // A title can contain the separator used between evidence excerpts ("Article title | Publisher").
+  const parts = quote
     .split("|")
     .map((part) => part.trim())
     .filter(Boolean);
+  return parts.reduce((joined, part) => {
+    const pair = `${joined.at(-1) ?? ""} ${part}`;
+    if (joined.length && evidence.some(({ title }) => title && quoteWords(title) === quoteWords(pair)))
+      joined[joined.length - 1] = pair;
+    else joined.push(part);
+    return joined;
+  }, []);
+}
+
+const titleMatches = (quote, title) => Boolean(title && quoteWords(quote) === quoteWords(title));
+const bodyMatchesExactly = (quote, text) => ` ${quoteWords(text)} `.includes(` ${quoteWords(quote)} `);
+
+const conditionalTitle = /\b(?:plans?|planned|proposed|expected|could|might|in the works|reportedly)\b/iu;
+const keepsUncertainty =
+  /\b(?:plans?|planned|proposed|expected|could|might|report(?:s|ed|edly)?)\b|بحسب|وفق|تقارير|تخطط|تعتزم|من المتوقع|قد\s|مقترح/iu;
+
+function matchingQuotePages(part, evidence) {
+  const body = evidence.filter((page) => quoteFound(part, page.text));
+  const titles = evidence.filter((page) => titleMatches(part, page.title));
+  return { body, titles };
+}
+
+const publicationCue =
+  /\b(?:published|posted|press release issued)\s+(?:by\s+([^.;]{1,80}?)\s+)?on\s+$|\b(?:reporting|coverage) by ([^.;]{1,80}?)\s+on\s+$|(?:نشر(?:ت)?(?:ه|ها)?|نُشرت?)(?:\s+([^؛.]{1,80}?))?\s+(?:في|بتاريخ)\s+$/iu;
+
+/** A draft can cite an item's publication date when it explicitly dates the reporting. */
+function citesPublicationDate(text, wording, key, page) {
+  if (publishedKey(page) !== key) return false;
+  const date = wording.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const match of text.matchAll(new RegExp(`(?<!\\d)${date}(?!\\d)`, "giu"))) {
+    const before = text.slice(0, match.index);
+    const year = text.slice(match.index + match[0].length).match(/^,?\s+(\d{4})\b/)?.[1];
+    if (year && year !== String(new Date(page.published_at).getUTCFullYear())) continue;
+    const cue = before.match(publicationCue);
+    if (!cue) continue;
+    const publisher = quoteWords(page.publisher ?? "");
+    const attribution = cue.slice(1).find(Boolean);
+    if (!attribution || (publisher && ` ${quoteWords(attribution)} `.includes(` ${publisher} `))) return true;
+  }
+  return false;
+}
 
 /**
  * Pages holding the quoted support of a supported sentence. The draft lists at most four pages it drew on,
  * so a fact from a fifth went uncited and Re-check, which reads only cited pages, failed it (PM review 25 Nov).
  */
 export function quotedPages(verification, evidence) {
-  const parts = verification.checked_claims.filter((claim) => claim.supported).flatMap(quoteParts);
-  return evidence.filter((page) => parts.some((part) => quoteFound(part, page.text))).map((page) => page.url);
+  const parts = verification.checked_claims
+    .filter((claim) => claim.supported)
+    .flatMap((claim) => quoteParts(claim, evidence));
+  return evidence
+    .filter((page) => parts.some((part) => quoteFound(part, page.text) || titleMatches(part, page.title)))
+    .map((page) => page.url);
 }
 
 /** Worded the same whatever the verifier found; its findings are the Verification and Unsupported claim warnings. */
 export const VERIFICATION_FAILED = "AI verification did not pass";
 
 export function checkVerification(verification, strictChecks = [], evidence, sentences) {
-  const quoted = (claim) => {
-    const parts = quoteParts(claim);
-    return (
-      !evidence || (parts.length > 0 && parts.every((part) => evidence.some((page) => quoteFound(part, page.text))))
-    );
-  };
   // A date a quoted source sentence states covers the claim, even when another source gives its figure
   // (PM review 19 Nov). A page's publication date dates only its own part: a roundup must not give
   // several announcements one source's date (PM review 14 Nov), and only when the quoted sentence ties
   // its event to that day, as with "today" (PM review 30 Nov: a price cut dated by the article's byline).
-  const undated = (claim, text) => {
-    const dates = datesIn(text, false).map(({ key }) => key);
+  const undated = (quotes, text) => {
+    const dateText = latinDigits(text).replace(
+      /\b\d{1,2}(?:st|nd|rd|th) of \p{L}+ City Development Authority\b/giu,
+      "",
+    );
+    const dates = datesIn(dateText, false);
     if (!evidence || !dates.length) return false;
-    const parts = quoteParts(claim);
-    const stated = new Set(parts.flatMap((part) => datesIn(part, true).map(({ key }) => key)));
+    const stated = new Set(quotes.flatMap(({ part }) => datesIn(part, true).map(({ key }) => key)));
     return dates.some(
-      (key) =>
+      ({ key, wording }) =>
         !stated.has(key) &&
-        parts.some(
-          (part) =>
-            !evidence.some(
-              (page) => quoteFound(part, page.text) && publishedKey(page) === key && datedOnPublication(part, page),
-            ),
+        !quotes.some(({ part, body, titles }) =>
+          [...body, ...titles].some(
+            (page) =>
+              (titleMatches(part, page.title) || bodyMatchesExactly(part, page.text)) &&
+              citesPublicationDate(dateText, wording, key, page),
+          ),
+        ) &&
+        quotes.some(
+          ({ part, body, titles }) =>
+            ![...body, ...titles].some((page) => publishedKey(page) === key && datedOnPublication(part, page)),
         ),
     );
   };
@@ -407,10 +461,24 @@ export function checkVerification(verification, strictChecks = [], evidence, sen
     const note = claim?.note ? ` (${sentenceNames(claim.note, sentences)})` : "";
     if (!claim) warn("unsupported_claims", `Not checked by AI verification: ${text}`);
     else if (!claim.supported) warn("unsupported_claims", `Unsupported claim: ${text}${note}`);
-    else if (!quoted(claim))
-      warn("unsupported_claims", `Unsupported claim: ${text} (its quoted support is not on the source pages)`);
-    else if (undated(claim, text))
-      warn("unsupported_claims", `Unsupported claim: ${text} (the source it rests on does not give this date for it)`);
+    else if (evidence) {
+      const quotes = quoteParts(claim, evidence).map((part) => ({ part, ...matchingQuotePages(part, evidence) }));
+      if (!quotes.length || quotes.some(({ body, titles }) => !body.length && !titles.length))
+        warn("unsupported_claims", `Unsupported claim: ${text} (its quoted support is not on the source pages)`);
+      else if (
+        quotes.some(({ part, body }) => !body.length && conditionalTitle.test(part)) &&
+        !keepsUncertainty.test(text)
+      )
+        warn(
+          "unsupported_claims",
+          `Unsupported claim: ${text} (a quoted source title describes a plan or possibility without confirming it)`,
+        );
+      else if (undated(quotes, text))
+        warn(
+          "unsupported_claims",
+          `Unsupported claim: ${text} (the source it rests on does not give this date for it)`,
+        );
+    }
   }
   return warnings;
 }

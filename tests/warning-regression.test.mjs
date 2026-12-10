@@ -57,6 +57,30 @@ test("a mark uses the text its warning was computed on, not later edits", () => 
   assert.deepEqual(warnedArticle({}, null), {});
 });
 
+test("a date warning can be replayed with the source publication date intact", () => {
+  const warning = "Dates not found in the sources (check the source's dates): 9 December";
+  const evidence = [
+    {
+      url: "https://news.example.test/a",
+      title: "Regional report",
+      publisher: "Regional News",
+      text: "An update appeared on the same day.",
+      published_at: "2026-12-08T10:00:00Z",
+    },
+  ];
+  const snapshot = warningSnapshot({
+    warning,
+    article: { title: "Regional report", body: "An update appeared on 9 December. The report is from 8 December." },
+    evidence,
+    language: "en",
+    kind: "general",
+    today: "2026-12-09T10:00:00Z",
+  });
+  assert.deepEqual(snapshot.evidence, evidence);
+  assert.equal(snapshot.reproduces, true);
+  assert.ok(replayWarnings(snapshot).includes(warning));
+});
+
 test("reviewed warnings: false alarms stay gone, real problems stay found", (t) => {
   const failures = [];
   const score = new Map();

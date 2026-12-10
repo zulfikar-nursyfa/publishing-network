@@ -23,15 +23,29 @@ if (!url || !secret || !/^\d{4}-\d{2}-\d{2}$/.test(since)) {
 }
 
 const db = createClient(url, secret, { auth: { persistSession: false } });
-const { data: rows, error } = await db
-  .from("warning_feedback")
-  .select("job_id, warning, check_name, verdict, note, snapshot, created_at, articles(title)")
-  .gte("created_at", since)
-  .order("created_at");
-if (error) {
-  console.error(error.message);
-  process.exit(1);
+const rows = [];
+const batchSize = 100;
+const cutoff = new Date().toISOString();
+let after;
+for (;;) {
+  let query = db
+    .from("warning_feedback")
+    .select("id, job_id, warning, check_name, verdict, note, snapshot, created_at, articles(title)")
+    .gte("created_at", since)
+    .lte("created_at", cutoff)
+    .order("id")
+    .limit(batchSize);
+  if (after) query = query.gt("id", after);
+  const { data, error } = await query;
+  if (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  if (!data.length) break;
+  rows.push(...data);
+  after = data.at(-1).id;
 }
+rows.sort((a, b) => a.created_at.localeCompare(b.created_at));
 
 const dir = new URL("../tests/fixtures/warning-cases/", import.meta.url);
 mkdirSync(dir, { recursive: true });

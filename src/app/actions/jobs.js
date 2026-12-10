@@ -260,7 +260,7 @@ export async function markWarning(jobId, _prev, formData) {
       evidence: job.state.checked_evidence ?? job.state.evidence ?? [],
       language: website.language,
       kind: networkKindFor(website),
-      today: job.updated_at,
+      today: job.state.checked_at ?? job.updated_at,
     });
     const { error } = await admin.from("warning_feedback").upsert(
       {

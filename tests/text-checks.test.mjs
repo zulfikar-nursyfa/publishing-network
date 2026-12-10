@@ -146,6 +146,110 @@ test("an online programme described without saying so is flagged", () => {
   assert.deepEqual(droppedFormat(body("Sessions run in Dubai."), [source("Remote areas and virtual reality.")]), []);
 });
 
+test("vehicle technology and digital platforms do not imply a remote event", () => {
+  const evidence = [
+    source(
+      "The hybrid programme adds a hybrid SUV. Details appeared on a digital platform and a livestream camera captured the car.",
+    ),
+    source("أطلقت الشركة منصة رقمية للخدمات."),
+  ];
+  assert.deepEqual(droppedFormat(body("The manufacturer unveiled its latest vehicle."), evidence), []);
+  assert.deepEqual(droppedFormat(body("The conference runs in May."), [source("A hybrid conference runs in May.")]), [
+    "hybrid conference",
+  ]);
+  assert.deepEqual(droppedFormat(body("The presentation was recorded."), [source("Watch the webinar.")]), ["webinar"]);
+  assert.deepEqual(droppedFormat(body("نُقلت الجلسة في بث مباشر."), [source("The session was livestreamed.")]), []);
+});
+
+test("English and Arabic qualifier paraphrases preserve a bound without qualifying a different figure", () => {
+  const evidence = [
+    source(
+      "More than 1,000 applicants joined, and the baseline is expected to grow from 57 to 140. The striker scored 10 goals in 20 appearances. The store sells a 6.75-quart oven.",
+    ),
+  ];
+  assert.deepEqual(
+    droppedQualifiers(
+      body(
+        "The number of applicants exceeded 1,000. The current baseline is 57. The striker scored 10 times in 20 appearances.",
+      ),
+      evidence,
+    ),
+    [],
+  );
+  assert.deepEqual(droppedQualifiers(body("تجاوز عدد المتقدمين 1,000"), evidence), []);
+  assert.deepEqual(droppedQualifiers(body("The current figure is 140."), evidence), ['140 (sources: "expected")']);
+  assert.deepEqual(droppedQualifiers(body("The fund backed 1,000 applicants."), evidence), [
+    '1000 (sources: "more than")',
+  ]);
+  assert.deepEqual(
+    droppedQualifiers(body("A 6.75-quart oven is on sale."), [source("The oven has a 6.75-quart capacity.")]),
+    [],
+  );
+});
+
+test("source titles and country abbreviations support names and model numbers", () => {
+  const evidence = [
+    {
+      ...source("The U.S. announcement covered new routes."),
+      title: "Boeing 787 expansion",
+      publisher: "Aviation Weekly",
+    },
+  ];
+  assert.deepEqual(
+    unknownNames(
+      body(
+        "The Boeing aircraft will serve the United States, according to Aviation Weekly. It will also visit Saudi Arabia.",
+      ),
+      evidence,
+      "en",
+    ),
+    ["Saudi", "Arabia"],
+  );
+  assert.deepEqual(unsourcedFigures(body("Boeing 787 flights will serve 21 cities."), evidence), ["21"]);
+  assert.deepEqual(
+    unsourcedFigures(body("Meet at 12:00 PM in 10th of Ramadan City. There are 10 rooms."), [
+      source("تبدأ الجلسة في تمام الساعة 12 ظهرًا بمدينة العاشر من رمضان."),
+    ]),
+    ["10"],
+  );
+});
+
+test("source-relative months and dates beside model numbers are read in context", () => {
+  const evidence = [
+    {
+      ...source("The MD-11 was still in service on 30 September 2026 and returned late last month."),
+      published_at: "2026-12-07T10:00:00Z",
+    },
+  ];
+  assert.deepEqual(unsourcedDates(body("ظل طراز إم دي-11 حتى 30 سبتمبر 2026 وعاد في نوفمبر 2026."), evidence), []);
+  assert.deepEqual(unsourcedDates(body("The fleet left in November 2025."), evidence), ["November 2025"]);
+});
+
+test("reported participation and collaborations support equivalent actions", () => {
+  const evidence = [source("Participants discussed the collaboration. افتتح المتحف المعرض")];
+  assert.deepEqual(
+    addedActions(
+      body("The museum launched the exhibition. Attendees discussed the partnership during the opening three weeks."),
+      evidence,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    addedActions(body("The team launched the app after opening Settings. The guide lists signs of trouble."), [
+      source("The Settings menu lists privacy options."),
+    ]),
+    ["launched"],
+  );
+});
+
+test("standard equipment does not imply a record, but unsupported records still warn", () => {
+  assert.deepEqual(addedSuperlatives(body("تأتي السيارة بتجهيزات قياسية، واستشار السائق شقيقه الأكبر."), []), []);
+  const record = body("حطم العداء الرقم القياسي للمسار.");
+  assert.deepEqual(addedSuperlatives(record, [source("The runner set a course record.")]), []);
+  assert.deepEqual(addedSuperlatives(record, [source("The runner won the race.")]), ["القياسي"]);
+  assert.deepEqual(aiLeftovers(body("According to the research, the figure rose.")), []);
+});
+
 test("outcomes, roles and presence no source states are flagged", () => {
   const evidence = [
     source("The delegation discussed tangible investment opportunities and was briefed on the hospital."),

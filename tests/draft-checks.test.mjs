@@ -321,6 +321,71 @@ test("a claim marked supported needs its quoted support on a source page", () =>
   assert.equal(check("").length, 1);
 });
 
+test("a quoted source title counts as evidence, including a title with a pipe", () => {
+  const page = {
+    url: "https://news.example/guidance",
+    title: "How to Store Food Safely | Food Agency",
+    text: "Check the temperature of your refrigerator regularly.",
+  };
+  const claim = { claim: "Food Agency guidance on safe storage", supported: true, source_quote: page.title };
+  const verify = (claim) => ({ passed: true, issues: [], checked_claims: [claim] });
+  assert.deepEqual(checkVerification(verify(claim), [], [page]), []);
+  assert.deepEqual(quotedPages(verify(claim), [page]), [page.url]);
+  assert.equal(
+    checkVerification(verify({ ...claim, source_quote: page.title + " | The agency approved the device." }), [], [page])
+      .length,
+    1,
+  );
+  assert.equal(checkVerification(verify({ ...claim, supported: false }), [], [page]).length, 1);
+});
+
+test("a title describing reported plans does not confirm that they happened", () => {
+  const page = {
+    url: "https://news.example/car",
+    title: "Report: Carmaker Plans a New Engine and More Production",
+    text: "According to industry sources, an engine programme is under consideration.",
+  };
+  const check = (claim) =>
+    checkVerification(
+      {
+        passed: true,
+        issues: [],
+        checked_claims: [{ claim, supported: true, source_quote: `${page.title} | ${page.text}` }],
+      },
+      [],
+      [page],
+    );
+  assert.deepEqual(check("تقارير: شركة سيارات تخطط لتطوير محرك جديد"), []);
+  const confirmed = "شركة سيارات تبدأ إنتاج محرك جديد";
+  assert.deepEqual(check(confirmed), [
+    `Unsupported claim: ${confirmed} (a quoted source title describes a plan or possibility without confirming it)`,
+  ]);
+});
+
+test("publication metadata can date the reporting, for the correct publisher and year", () => {
+  const page = {
+    url: "https://news.example/update",
+    publisher: "Example News",
+    published_at: "2026-12-08T09:00:00Z",
+    text: "The reserve opened to visitors after restoration work.",
+  };
+  const check = (claim) =>
+    checkVerification(
+      {
+        passed: true,
+        issues: [],
+        checked_claims: [{ claim, supported: true, source_quote: page.text }],
+      },
+      [],
+      [page],
+    );
+  assert.deepEqual(check("An update published by Example News on 8 December 2026 says the reserve opened."), []);
+  assert.deepEqual(check("قال تقرير نشرته منصة (Example News) في ٨ ديسمبر ٢٠٢٦ إن المحمية فتحت أبوابها."), []);
+  assert.equal(check("An update published by Another Outlet on 8 December 2026 says the reserve opened.").length, 1);
+  assert.equal(check("An update published by Example News on 8 December 2025 says the reserve opened.").length, 1);
+  assert.equal(check("The reserve opened on 8 December 2026.").length, 1);
+});
+
 test("each dated item needs its date from the source it rests on (PM review 14 Nov)", () => {
   const roundup = {
     url: "https://news.example.test/roundup",
@@ -419,6 +484,19 @@ test("the article is split into numbered sentences, keeping abbreviations whole"
       "body: Dr. Herrmann met U.S. officials on 3 Nov.",
       "body: The route opens in May!",
       "body: It has 7 ports.",
+    ],
+  );
+});
+
+test("initials in venue and person names do not produce separate verifier claims", () => {
+  const body =
+    "The route goes from Rhode Island T.F. Green International Airport to Cancún. Scott D. Miller announced it. Flights begin in May.";
+  assert.deepEqual(
+    draftSentences({ body }).map(({ text }) => text),
+    [
+      "The route goes from Rhode Island T.F. Green International Airport to Cancún.",
+      "Scott D. Miller announced it.",
+      "Flights begin in May.",
     ],
   );
 });

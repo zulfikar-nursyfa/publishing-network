@@ -2,7 +2,7 @@ import "server-only";
 import { recordAudit } from "@/lib/audit";
 import { inlineImageIds } from "@/lib/publishing/content";
 import { checkLivePost } from "@/lib/publishing/live-check";
-import { downloadArticleImage } from "@/lib/storage/article-images";
+import { downloadArticleImage, featuredImageUsedElsewhere } from "@/lib/storage/article-images";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadConnection } from "@/lib/wordpress/connection";
 
@@ -150,6 +150,10 @@ export function createSupabasePublishStore() {
       return downloadArticleImage(db, image.storagePath);
     },
 
+    async featuredImageIsReused(image, websiteId) {
+      return Boolean(image.identity) && (await featuredImageUsedElsewhere(db, websiteId, image.identity));
+    },
+
     async markImageUploaded(imageId, wpMediaId) {
       const { error } = await db.from("article_images").update({ wp_media_id: wpMediaId }).eq("id", imageId);
       if (error)
@@ -167,6 +171,7 @@ function imageFields(row) {
   return {
     id: row.id,
     storagePath: row.storage_path,
+    identity: row.image_identity,
     wpMediaId: row.wp_media_id,
     altText: row.alt_text,
     caption: row.caption,

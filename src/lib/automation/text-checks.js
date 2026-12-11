@@ -639,6 +639,31 @@ export function unsourcedDates(article, evidence) {
   ].map(({ wording }) => wording);
 }
 
+const APPLICATION_DEADLINE =
+  /\b(?:applicants? must (?:apply|register|submit)\b[^.!?;\n]{0,100}?\bby|(?:applications?|registrations?|submissions?) (?:close|are due)(?: on| by)?|(?:application|registration|submission) deadline is)\s+|(?:على المتقدمين\s+(?:التسجيل|التقديم|تقديم الطلبات)[^.!؟؛\n]{0,100}?\s+(?:بحلول|في موعد أقصاه)|(?:آخر موعد|الموعد النهائي)\s+(?:للتقديم|للتسجيل|لتقديم الطلبات)\s+(?:هو|يوافق))\s+/giu;
+
+/** Present-tense application instructions with a full deadline that is already past. */
+function expiredApplicationDeadlines(article, today = new Date()) {
+  const text = latinDigits(readerText(article));
+  const currentDay = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const expired = [];
+  for (const match of text.matchAll(APPLICATION_DEADLINE)) {
+    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 60);
+    const date = datesIn(after, false)
+      .filter(({ wording }) => after.startsWith(wording))
+      .at(-1);
+    if (!date) continue;
+    const year = after.slice(date.wording.length).match(/^,?\s+(\d{4})(?!\d)/)?.[1];
+    if (!year) continue;
+    const [month, day] = date.key.split("-").map(Number);
+    const deadline = new Date(Date.UTC(Number(year), month, day));
+    if (deadline.getUTCMonth() === month && deadline.getTime() < currentDay) {
+      expired.push(after.slice(0, after.indexOf(year, date.wording.length) + year.length));
+    }
+  }
+  return expired;
+}
+
 const AI_TEXT = [
   /\b(?:as an ai|language model|the (?:provided|supplied|given|collected) (?:sources?|evidence|pages?|data|articles?|research)|according to the (?:data provided|sources provided)|lorem ipsum|placeholder|insert [a-z ]{1,30} here|research\.unresolved|DATA\.\w+)\b/giu,
   /\[[^\]]{0,40}\b(?:name|insert|date|number|figure|source|company|tbd|tbc|placeholder)\b[^\]]{0,40}\]|\b(?:TBD|TBC|XX+)\b/gu,
@@ -703,6 +728,7 @@ export const TEXT_WARNINGS = [
   "Health claims of certainty or safety",
   "Medical review claimed",
   "Medicine or dose instructions",
+  "Application deadline has passed",
 ];
 
 /** All of the checks above as reviewer warnings; `kind` is the website's network type. */
@@ -722,6 +748,11 @@ export function textWarnings(article, evidence, { language, today, kind = "gener
     [TEXT_WARNINGS[11], "check the sources say this happened and who did it", addedActions(article, evidence)],
     [TEXT_WARNINGS[12], "check the source's dates", unsourcedDates(article, evidence)],
     [TEXT_WARNINGS[13], "keep facts the sources give separately apart", addedCausalLinks(article, evidence)],
+    [
+      TEXT_WARNINGS[17],
+      "verify the current edition and its application rules",
+      expiredApplicationDeadlines(article, today),
+    ],
     ...(kind === "health"
       ? [
           [TEXT_WARNINGS[14], "remove unless a source says so, with its limits", healthCertainty(article, evidence)],

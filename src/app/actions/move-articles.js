@@ -205,7 +205,7 @@ async function addMissingCategories(supabase, source, target, articles) {
   };
 }
 
-/** Copies the files first, so a failed copy_article leaves no row pointing at a missing image. */
+/** Copies inline files first, so a failed copy_article leaves no row pointing at a missing image. */
 async function copyArticle(articleId, targetId, categoryId, publishAt, actorId) {
   const admin = createAdminClient();
   const newId = randomUUID();
@@ -213,7 +213,7 @@ async function copyArticle(articleId, targetId, categoryId, publishAt, actorId) 
     .from("article_images")
     .select("storage_path")
     .eq("article_id", articleId)
-    .in("role", ["featured", "inline"])
+    .eq("role", "inline")
     .not("storage_path", "is", null);
   if (error) return { error: error.message };
   const bucket = admin.storage.from(ARTICLE_IMAGE_BUCKET);

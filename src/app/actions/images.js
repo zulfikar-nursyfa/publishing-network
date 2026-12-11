@@ -78,28 +78,13 @@ export async function saveFeaturedImage(articleId, _prev, formData) {
 
 /** Makes another stored image (e.g. the AI illustration instead of the source photo) the featured one. */
 export async function chooseFeaturedImage(articleId, imageId) {
-  const { error: loadError, user, supabase, article, current } = await loadEditableArticle(articleId);
+  const { error: loadError, user, supabase, article } = await loadEditableArticle(articleId);
   if (loadError) return { error: loadError };
-  // One featured image per article: step the current one down first.
-  if (current) {
-    const { error } = await supabase
-      .from("article_images")
-      .update({ role: "option", wp_media_id: null })
-      .eq("id", current.id);
-    if (error) return { error: error.message };
-  }
-  const { data: chosen, error: chooseError } = await supabase
-    .from("article_images")
-    .update({ role: "featured", wp_media_id: null })
-    .eq("id", imageId)
-    .eq("article_id", articleId)
-    .eq("role", "option")
-    .select("id")
-    .maybeSingle();
-  if (!chosen) {
-    if (current) await supabase.from("article_images").update({ role: "featured" }).eq("id", current.id);
-    return { error: chooseError?.message ?? "That image is unavailable. Reload and try again." };
-  }
+  const { error } = await supabase.rpc("choose_article_featured_image", {
+    target_article: articleId,
+    option_image: imageId,
+  });
+  if (error) return { error: error.message };
   await recordAudit({
     action: "article.image_chosen",
     entityType: "article",

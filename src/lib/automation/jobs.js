@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { GeminiError } from "@/lib/ai/gemini";
 import { recordAudit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { FEATURED_IMAGE_REUSED, FEATURED_IMAGE_REUSED_MESSAGE, removeArticleImage } from "@/lib/storage/article-images";
 import { approveIfAllowed } from "./auto-publish";
 import { DraftCheckError } from "./draft-checks";
 import { collectStep, needsCorroboration, searchStep, startCorroboration } from "./drafting/collect";
@@ -42,6 +43,17 @@ const queuedNow = () => ({
 /** Creates the article in review from the finished job (see complete_draft_job), then auto-approves it if allowed. */
 async function createArticle(db, job, worker, website) {
   const { data: articleId, error } = await db.rpc("complete_draft_job", { target_job: job.id, worker });
+  if (error?.code === FEATURED_IMAGE_REUSED) {
+    // Another site attached the same file after illustration, or this draft was queued before the check existed.
+    const tryAnotherImage = !job.state.retried_featured_image;
+    const state = { ...job.state, images: [], retried_featured_image: true };
+    if (!tryAnotherImage) {
+      state.warnings = [...(state.warnings ?? []), `Source image not added: ${FEATURED_IMAGE_REUSED_MESSAGE}`];
+    }
+    await advance(db, job, worker, { state, step: tryAnotherImage ? "illustrate" : "create_article", ...queuedNow() });
+    await Promise.all((job.state.images ?? []).map((image) => removeArticleImage(db, image.storage_path)));
+    return;
+  }
   if (error) throw new Error(error.message);
   const { seo_title, meta_description, focus_keyword, tags } = job.state.draft;
   await db

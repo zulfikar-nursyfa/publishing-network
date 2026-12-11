@@ -381,18 +381,22 @@ function matchingQuotePages(part, evidence) {
   return { body, titles };
 }
 
-const publicationCue =
-  /\b(?:published|posted|press release issued)\s+(?:by\s+([^.;]{1,80}?)\s+)?on\s+$|\b(?:reporting|coverage) by ([^.;]{1,80}?)\s+on\s+$|(?:نشر(?:ت)?(?:ه|ها)?|نُشرت?)(?:\s+([^؛.]{1,80}?))?\s+(?:في|بتاريخ)\s+$/iu;
+const publicationCues = [
+  /\b(?:published|posted|press release issued)\s+(?:by\s+([^.;]{1,80}?)\s+)?on\s+$|\b(?:reporting|coverage) by ([^.;]{1,80}?)\s+on\s+$/iu,
+  /(?<!\p{L})(?:نشر(?:ت)?(?:ه|ها)?|أورد(?:ه|ها)?)(?:\s+([^؛.]{1,80}?))?\s+(?:في|بتاريخ)\s+$/u,
+  /(?<!\p{L})(?:بيان|تقرير)\s+صدر\s+(?:في|بتاريخ)\s+$/u,
+  /(?<!\p{L})تقرير\s+أعد(?:ه|ته)\s+[^؛.]{1,80}?\s+في\s+موقع\s+([^؛.]{1,80}?)\s+(?:في|بتاريخ)\s+$/u,
+];
 
 /** A draft can cite an item's publication date when it explicitly dates the reporting. */
 function citesPublicationDate(text, wording, key, page) {
   if (publishedKey(page) !== key) return false;
   const date = wording.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const match of text.matchAll(new RegExp(`(?<!\\d)${date}(?!\\d)`, "giu"))) {
-    const before = text.slice(0, match.index);
+    const before = text.slice(0, match.index).replace(/\p{M}/gu, "");
     const year = text.slice(match.index + match[0].length).match(/^,?\s+(\d{4})\b/)?.[1];
     if (year && year !== String(new Date(page.published_at).getUTCFullYear())) continue;
-    const cue = before.match(publicationCue);
+    const cue = publicationCues.map((pattern) => before.match(pattern)).find(Boolean);
     if (!cue) continue;
     const publisher = quoteWords(page.publisher ?? "");
     const attribution = cue.slice(1).find(Boolean);

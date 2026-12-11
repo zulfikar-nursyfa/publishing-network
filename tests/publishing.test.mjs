@@ -13,6 +13,7 @@ function setup({
   postStatus = "publish",
   category = { name: "News", wpTermId: 7 },
   originalPublishedAt,
+  duplicateImage = false,
 } = {}) {
   const calls = { created: 0, updated: 0, confirmed: 0, unpublished: 0 };
   const post = { id: 42, status: postStatus, link: "https://example.test/post" };
@@ -22,10 +23,12 @@ function setup({
     sources: [],
     connection: {},
     category,
+    image: duplicateImage ? { id: "duplicate", storagePath: "s/a/duplicate.png" } : null,
   };
   const store = {
     claim: async () => ({ id: "p", attemptCount: 1, maxAttempts: 5 }),
     loadContext: async () => context,
+    featuredImageIsReused: async () => duplicateImage,
     markFailed: async () => {},
     markSucceeded: async (input) => {
       calls.confirmed++;
@@ -73,6 +76,18 @@ test("an existing WordPress post is reconciled, never duplicated", async () => {
   const { calls, publish } = setup({ existing: true });
   assert.equal((await publish({ beforeWrite: () => "Slot expired" })).outcome, "published");
   assert.equal(calls.created, 0);
+});
+
+test("a legacy duplicate featured image blocks a new write but allows reconciliation", async () => {
+  const { calls, publish } = setup({ duplicateImage: true });
+  const result = await publish();
+  assert.equal(result.outcome, "failed");
+  assert.equal(result.retryable, false);
+  assert.match(result.error, /featured image is used on another website/);
+  assert.equal(calls.created, 0);
+  const reconciled = setup({ existing: true, duplicateImage: true });
+  assert.equal((await reconciled.publish()).outcome, "published");
+  assert.equal(reconciled.calls.created, 0);
 });
 
 test("republishing after unpublish sends the approved content into the draft", async () => {

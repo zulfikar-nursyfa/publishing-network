@@ -13,7 +13,7 @@ import { WordPressError } from "@/lib/wordpress/client";
  * @property {FeaturedImage[]} [inlineImages] The images the body places with [image:<id>] lines.
  * @property {import("../wordpress/client").WordPressConnection|null} connection
  *
- * @typedef {{id: string, storagePath: string|null, wpMediaId: number|null, altText: string|null, caption: string|null, credit: string|null, sourceKind: string}} FeaturedImage
+ * @typedef {{id: string, storagePath: string|null, identity?: string|null, wpMediaId: number|null, altText: string|null, caption: string|null, credit: string|null, sourceKind: string}} FeaturedImage
  *
  * @typedef {Object} PublishStore
  * @property {(articleId: string, actorId: string|null) => Promise<ClaimedPublication|null>} claim
@@ -23,6 +23,7 @@ import { WordPressError } from "@/lib/wordpress/client";
  * @property {(input: {publicationId: string, error: string}) => Promise<void>} markFailed
  * @property {(image: FeaturedImage) => Promise<{bytes: Buffer, contentType: string, filename: string}>} loadImageFile
  * @property {(imageId: string, wpMediaId: number) => Promise<void>} markImageUploaded
+ * @property {(image: FeaturedImage, websiteId: string) => Promise<boolean>} [featuredImageIsReused]
  * @property {(entry: {websiteId: string, actorId: string|null, action: string, articleId: string, details: Record<string, unknown>}) => Promise<void>} audit
  * @property {(articleId: string, url: string) => Promise<{ok: boolean, problems: string[]}>} [checkLive] Loads the live post and records the result.
  *
@@ -97,6 +98,12 @@ export async function publishArticle(articleId, actorId, store, wordpressFor, op
       // A new post, or a draft left by unpublishing: either way WordPress gets the approved content.
       const reason = await options.beforeWrite?.();
       if (reason) return fail(reason, false);
+      if (context.image && (await store.featuredImageIsReused?.(context.image, context.article.websiteId))) {
+        return fail(
+          "The featured image is used on another website. Return the article to draft and replace the image.",
+          false,
+        );
+      }
       const fields = {
         articleId,
         title: context.article.title,

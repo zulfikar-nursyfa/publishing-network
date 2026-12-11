@@ -339,6 +339,20 @@ test("wording meant for us, not readers, is flagged", () => {
   assert.deepEqual(aiLeftovers(body("Data from the Abu Dhabi port [ADNOC] was released in Q3.")), []);
 });
 
+test("expired application instructions are flagged even when a source quotes the deadline", () => {
+  const july = new Date("2026-07-01T16:00:00Z");
+  const expired = "Applicants must register their submissions online by 26th January 2025.";
+  const warning = (text) =>
+    textWarnings(body(text), [source(text)], { today: july }).find((w) => w.startsWith("Application deadline"));
+  assert.match(warning(expired), /26th January 2025$/);
+  assert.match(warning("Applications close on January 26, 2025."), /January 26, 2025$/);
+  assert.match(warning("آخر موعد للتقديم هو ٢٦ يناير ٢٠٢٥."), /26 يناير 2025$/);
+  assert.equal(warning("Applicants had to register by 26th January 2025."), undefined);
+  assert.equal(warning("Applications close on 1 July 2026."), undefined);
+  assert.equal(warning("Applications close on 2 July 2026."), undefined);
+  assert.equal(warning("Applications close on 30 February 2025."), undefined);
+});
+
 test("text warnings are short, titled and include the SEO fields", () => {
   const evidence = [source("Trade grew to AED 10 billion in 2025, officials said on Monday in Dubai.")];
   const article = {

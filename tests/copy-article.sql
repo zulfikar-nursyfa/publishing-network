@@ -1,4 +1,4 @@
--- Disposable local database only, with migrations 00–58 applied. Fixtures roll back.
+-- Disposable local database only, with migrations through 73 applied. Fixtures roll back.
 begin;
 create function pg_temp.check_true(ok boolean, message text) returns void language plpgsql as $$
 begin if ok is distinct from true then raise exception 'Assertion failed: %', message; end if; end;
@@ -55,9 +55,9 @@ select pg_temp.check_true((select status = 'published' and wp_post_id = 9 from p
   where id = '20000000-0000-4000-8000-000000000581'), 'the original stays published');
 select pg_temp.check_true((select count(*) = 1 from public.article_sources
   where article_id = '20000000-0000-4000-8000-000000000589'), 'its sources are copied');
-select pg_temp.check_true((select count(*) = 2 and bool_and(wp_media_id is null)
+select pg_temp.check_true((select count(*) = 1 and bool_and(role = 'inline' and wp_media_id is null)
   and bool_and(storage_path like '10000000-0000-4000-8000-000000000582/20000000-0000-4000-8000-000000000589/%')
-  from public.article_images where article_id = '20000000-0000-4000-8000-000000000589'), 'its images are copied');
+  from public.article_images where article_id = '20000000-0000-4000-8000-000000000589'), 'only inline images are copied');
 select pg_temp.check_true((select a.body like '%[image:' || i.id || ']%' from public.articles a
   join public.article_images i on i.article_id = a.id and i.role = 'inline'
   where a.id = '20000000-0000-4000-8000-000000000589'), 'the body points at the copied inline image');

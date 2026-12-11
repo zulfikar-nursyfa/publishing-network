@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { generateForJob } from "@/lib/ai/usage";
 import { serverEnv } from "@/lib/env";
-import { uploadArticleImage } from "@/lib/storage/article-images";
+import { removeArticleImage, uploadUnusedFeaturedImage } from "@/lib/storage/article-images";
 import { sniffImage } from "@/lib/storage/image-file";
 import { MAX_ARTICLE_IMAGE_BYTES } from "@/lib/validation";
 import { fetchPublicImage } from "../evidence";
@@ -31,7 +31,7 @@ export async function sourceImage(db, article, story, candidate) {
   const file = sniffImage(await fetchPublicImage(candidate.url));
   if (!file || file.bytes.length > MAX_ARTICLE_IMAGE_BYTES) throw new Error("not a PNG, JPEG or WebP under 3 MB");
   return {
-    storage_path: await uploadArticleImage(db, article, file),
+    storage_path: await uploadUnusedFeaturedImage(db, article, file),
     source_kind: "press",
     credit: candidate.credit,
     source_url: candidate.pageUrl,
@@ -53,7 +53,7 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
   const file = sniffImage(generated);
   if (!file) throw new Error("unsupported image format");
   return {
-    storage_path: await uploadArticleImage(db, article, file),
+    storage_path: await uploadUnusedFeaturedImage(db, article, file),
     source_kind: "ai_generated",
     ai_model: model,
     ai_prompt: prompt,
@@ -63,8 +63,7 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
 
 /**
  * Finds one image for an article, trying each provider in order: the story's own image (feed or source page),
- * then an AI illustration. A stock-photo provider (Shutterstock)
- * goes between the two. `save` runs on each image found; if it throws, the next provider is tried.
+ * then an AI illustration. `save` runs on each image found; if it throws, the next provider is tried.
  * A provider's failure only adds a warning (the editor can still upload an image); jobs stop only for stopsJob errors.
  * Returns { image, warnings }.
  */
@@ -80,9 +79,12 @@ export async function pickImage(
   ].filter(Boolean);
   const warnings = [];
   for (const [label, makeImage] of providers) {
+    let image;
     try {
-      return { image: await save(await makeImage()), warnings };
+      image = await makeImage();
+      return { image: await save(image), warnings };
     } catch (error) {
+      if (image) await removeArticleImage(db, image.storage_path);
       if (stopsJob(error)) throw error;
       warnings.push(`${label}: ${error.message}`);
     }

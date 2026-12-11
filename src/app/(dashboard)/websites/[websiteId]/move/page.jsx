@@ -77,10 +77,11 @@ export default async function MoveArticlesPage({ params }) {
         <ActionForm action={moveArticles.bind(null, websiteId)} className="space-y-6">
           <Alert title="How it works">
             Published articles are copied and approved without review. Their posts stay live on {website.name}, and the
-            copies are published with their original date, images, sources and SEO fields. Drafts, articles in review
-            and rejected articles that never reached WordPress move with their status and still need review; approved
-            ones move and stay approved, or are published like the copies if you choose that below. Each article keeps
-            its category: categories the other website lacks are added there and linked to WordPress.
+            copies are published with their original date, inline images, sources and SEO fields. The featured image
+            stays with the original. Drafts, articles in review and rejected articles that never reached WordPress move
+            with their status and still need review; approved ones move and stay approved, or are published like the
+            copies if you choose that below. Each article keeps its category: categories the other website lacks are
+            added there and linked to WordPress.
           </Alert>
 
           <Card icon={ArrowRightLeft} title="Where to">

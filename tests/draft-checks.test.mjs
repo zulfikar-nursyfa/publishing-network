@@ -386,6 +386,44 @@ test("publication metadata can date the reporting, for the correct publisher and
   assert.equal(check("The reserve opened on 8 December 2026.").length, 1);
 });
 
+test("Arabic reports and press releases can cite their own publication dates", () => {
+  const pages = [
+    {
+      publisher: "TechRadar",
+      published_at: "2026-12-04T11:50:55Z",
+      text: "The outlet reviewed the new feature.",
+    },
+    {
+      publisher: "Tom's Guide",
+      published_at: "2026-12-06T05:30:00Z",
+      text: "The reviewer used the feature to organize email.",
+    },
+    {
+      publisher: "audi.com",
+      published_at: "2026-12-07T14:00:00Z",
+      text: "Media release 12/07/2026 The board endorsed plans to establish a manufacturing plant.",
+    },
+  ];
+  const check = (claim, source_quote) =>
+    checkVerification(
+      { passed: true, issues: [], checked_claims: [{ claim, supported: true, source_quote }] },
+      [],
+      pages,
+    );
+  assert.deepEqual(
+    check("وفقاً لما أورده موقع تيك رادار (TechRadar) في ٤ ديسمبر ٢٠٢٦، جرى تقييم الميزة.", pages[0].text),
+    [],
+  );
+  const report = "استعرض تقرير أعدته أماندا كاسويل في موقع تومز غايد (Tom's Guide) في 6 ديسمبر 2026 استخدام الميزة.";
+  assert.deepEqual(check(report, pages[1].text), []);
+  assert.equal(check(report.replace("Tom's Guide", "TechRadar"), pages[1].text).length, 1);
+  const release = "وأعلنت أودي في بيان صدر في 7 ديسمبر 2026 أن مجلس الإشراف أيّد خطة إنشاء مصنع.";
+  const quote = "The board endorsed plans to establish a manufacturing plant. | Media release 12/07/2026";
+  assert.deepEqual(check(release, quote), []);
+  assert.equal(check(release.replace("2026", "2025"), quote).length, 1);
+  assert.equal(check("أيّد مجلس الإشراف خطة إنشاء مصنع في 7 ديسمبر 2026.", quote).length, 1);
+});
+
 test("each dated item needs its date from the source it rests on (PM review 14 Nov)", () => {
   const roundup = {
     url: "https://news.example.test/roundup",

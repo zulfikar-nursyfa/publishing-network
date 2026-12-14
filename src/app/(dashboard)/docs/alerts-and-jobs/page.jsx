@@ -54,6 +54,22 @@ export default function AlertsAndJobsGuidePage() {
           error, traffic sync error and article waiting for review or publishing. Both tables export as CSV.
         </p>
       </Section>
+      <Section title="Find a slowdown">
+        <p>
+          Administrators can open <DocLink href="/pipeline">Pipeline health</DocLink> for the network or one website.
+          The queue and monthly network budget refresh every 30 seconds while the page is visible. The history uses
+          UTC days including today. A draft that started yesterday and finished today counts as a completion today.
+        </p>
+        <p>
+          Check the oldest ready step and the last worker progress first. If the queue is growing, compare queue
+          and work times under Worker steps. If publishing slots are empty, check approved articles and review age.
+          Open a failure to inspect its most recent job. A failed recheck leaves the original draft intact.
+        </p>
+        <p>
+          Network capacity estimates how many drafts the worker could handle using the selected period. Use a period
+          with steady output. Blocked jobs, a backlog clearing or only a few completions can skew the estimate.
+        </p>
+      </Section>
       <Section title="Read a draft job before retrying">
         <Steps>
           <Step title="Open Draft jobs">

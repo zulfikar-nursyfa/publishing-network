@@ -7,6 +7,7 @@ import { Dialog, DropdownMenu } from "radix-ui";
 import { useTheme } from "next-themes";
 import {
   Activity,
+  ChartNoAxesCombined,
   BookOpen,
   ChevronsUpDown,
   ClipboardCheck,
@@ -68,6 +69,7 @@ const NAV = [
     items: [
       { href: "/niches", label: "Niches", icon: Layers, adminOnly: true },
       { href: "/users", label: "Users", icon: Users, adminOnly: true },
+      { href: "/pipeline", label: "Pipeline health", icon: ChartNoAxesCombined, adminOnly: true },
       { href: "/costs", label: "Costs", icon: Receipt, adminOnly: true },
       { href: "/network", label: "Network settings", icon: Settings, adminOnly: true, exact: true },
       { href: "/network/alerts", label: "Alerts", icon: BellRing, adminOnly: true },

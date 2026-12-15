@@ -145,6 +145,9 @@ CATEGORIES:
 ${JSON.stringify(categories)}`;
 }
 
+const SUBJECT_RULE =
+  "Judge the primary subject by what happened, not the publication, incidental audience or setting. General food recalls and undeclared allergen alerts belong to Food & Cooking unless the focus is caring for children. Supplier compliance and purchasing-card risk belong to Business & Investment even in schools, unless the focus is teaching or career development.";
+
 /** `sentences` from draftSentences: the verifier judges each one by number and never sees the draft's own flags. */
 export function verifyPrompt(data, sentences, nicheGuide, networkRules) {
   const numbered = sentences.map(({ field, text }, index) => `${index + 1}. [${FIELD_LABELS[field]}] ${text}`);
@@ -154,7 +157,9 @@ Independently fact-check this article against the supplied evidence, sentence by
 - a sentence that condenses or merges several source statements and changes how they relate (two separate points turned into one depending on the other), even when each piece is supported on its own: judge the relation, not only the pieces;
 - a company's claim about its own product, technology or performance stated as fact rather than attributed to the company, and any detail, example or scope in a person's remarks that is not in the source's account of what they said;
 - a date the quoted source does not give for that item: in a sentence covering several announcements, each needs its own source's date, and a roundup's byline does not date the announcements it lists. A year or day the source does not tie to the event is such a date: 'June 2026' for 'in June', or a page's publication date or dateline given as the date of an event the source's sentence does not date. Quote the source sentence that gives each date.
+Check the current draft as of DATA.today. No publication date for this draft is supplied. Each published_at belongs only to its source. A newer report can support an updated draft even if another source is older.
 In source_quote, copy short, continuous excerpts from the source text or copy an exact source title. When the draft explicitly dates the reporting ('in a report published on 8 December'), use that report's published_at to verify the date and quote the relevant passage from that report. The metadata does not date the event itself. Do not paste field names, JSON or these instructions into source_quote.
+Separately compare the finished article's headline and body with DATA.website and the niche guide. ${SUBJECT_RULE} If the article is outside the website's scope, put a one-sentence reason and suggested topic in website_mismatch. Otherwise return an empty string. Keep this separate from factual issues.
 Also fail any breach of these accuracy rules:
 ${ACCURACY_RULES}
 ${networkRules ? `and of these network rules:\n${networkRules}\n` : ""}${nicheGuide ? `and of this niche guide:\n${nicheGuide}\n` : ""}Set passed=false when any sentence is unsupported or misleading; list each problem once in issues, in one sentence. A missing detail is an issue only when its absence makes a stated sentence misleading (an online programme described without saying so is misleading). Set sensitive from what the article reports (breaking, consequential, allegations, health, financial forecasts), not from unrelated topics in the evidence. Human approval is still required if passed=true.
@@ -172,7 +177,8 @@ export function screenPrompt(website, nicheGuide, categories, stories) {
   );
   return `${RULES}
 Decide which of these news stories belong on this website. A story fits only when its main subject is within the website's topic, the niche guide's scope and one of its categories, so the website's readers would expect it there. A passing mention of the topic does not make a story fit: a company's orders that mention data centres is not a property story, and a market or oil price update that mentions housing is not a housing story. When in doubt, it does not fit. Return one entry per story: its number in story, fits, opinion (true when it is an opinion, commentary, column or editorial piece rather than a news report), and in reason one short sentence (under 20 words) naming its main subject and why it does or does not fit.
-WEBSITE: ${JSON.stringify({ name: website.name, topic: website.topic, audience: website.audience })}
+${SUBJECT_RULE} Skip vague topic labels and index pages without a specific news event.
+WEBSITE: ${JSON.stringify({ name: website.name, niche: website.niche?.name, topic: website.topic, audience: website.audience })}
 CATEGORIES: ${JSON.stringify(categories.map(({ name, description }) => ({ name, description })))}
 NICHE GUIDE: ${nicheGuide ?? "none; use the website topic and audience."}
 STORIES:
@@ -181,6 +187,7 @@ ${numbered.join("\n")}`;
 
 export function imagePrompt(draft, kind = "general") {
   return `${IMAGE_RULES[kind] ?? IMAGE_RULES.general}
+Show a concrete object or activity central to the headline. Avoid generic scenery associated only with the wider topic.
 HEADLINE: ${draft.title}
 SUMMARY: ${draft.excerpt ?? ""}`;
 }

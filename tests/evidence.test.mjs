@@ -218,3 +218,15 @@ test("WordPress VIP hosts are public; the reserved 192.0.0.x and 192.0.2.x are n
   assert.ok(!isPublicIPv4("192.0.2.5"));
   assert.ok(!isPublicIPv4("192.0.0.8"));
 });
+
+test("a journal redirect to a login screen is not article evidence even with long menus", async () => {
+  const journal = "https://journal.example.test/paper";
+  const portal = "https://portal.example.test/Catalogue/University";
+  const requestImpl = fakeRequest({
+    [journal]: { status: 302, headers: { location: portal } },
+    [portal]: page(
+      `<title>University</title>OasisLMS Login Email Password Logging In… Forgot Password ${"My Courses Catalog Menu ".repeat(20)}`,
+    ),
+  });
+  await assert.rejects(collectEvidence(journal, [], { requestImpl }), /Login page/);
+});

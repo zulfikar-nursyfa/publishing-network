@@ -84,7 +84,7 @@ function SourceTextForm({ jobId, url }) {
         <SubmitButton
           size="sm"
           variant="secondary"
-          confirm="Save this text as the page's content and fact-check the article again? This uses one AI call."
+          confirm="Save this text and fact-check the article again? This uses one AI call. If the article has no image, screening and generation may use two more."
         >
           Save text and re-check
         </SubmitButton>

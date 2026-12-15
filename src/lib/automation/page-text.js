@@ -107,6 +107,15 @@ export function metadataForPage(node, pageUrl, { allowAnonymous = true } = {}) {
   });
 }
 
+/** A journal redirect can return a full HTTP 200 login screen, including several menus. */
+export function loginPage(title, text) {
+  return (
+    /^(?:sign in|log ?in|تسجيل الدخول)(?:$|\s*[-|:–])/i.test(title.trim()) ||
+    (/\b(?:log ?in|sign in)\s+(?:email|username)\s+password\b/i.test(text.slice(0, 250)) &&
+      /\bforgot (?:your )?password\b/i.test(text.slice(0, 400)))
+  );
+}
+
 export function paywallBlockReason(html, articleHtml, pageUrl) {
   // Access flags belong to article metadata, not unrelated application defaults or recommendations.
   for (const match of html.matchAll(

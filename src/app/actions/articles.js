@@ -395,7 +395,7 @@ export async function transitionArticle(articleId, _prev, formData) {
 /**
  * Sends the article's finished draft job through the re-check steps (see drafting/recheck.js):
  * its current sources are read again and the saved text is fact-checked, replacing the old
- * verification warnings. Costs one AI call, plus an image when the article still has none.
+ * verification warnings. Missing images may also use AI screening and generation.
  */
 export async function recheckArticle(articleId) {
   const { user, article } = await loadArticle(articleId);

@@ -29,8 +29,9 @@ export default function ReviewingPage() {
             unsupported detail, correct mistakes or reject the article. A warning stays useful even when it did not stop
             drafting. Warnings describe the AI draft, not your edits: after correcting the article or adding sources,
             use <strong>Save and re-check</strong> on the article. It reads the article&apos;s current sources,
-            fact-checks the saved text, replaces the old AI verification warnings and adds an AI image if the article
-            still has none. When a warning says <strong>Re-check could not read</strong> a page (some sites refuse
+            fact-checks the saved text and replaces the old verification warnings. If the article has no image, the
+            system checks source photos for relevance and tries an AI illustration if needed. Existing images stay
+            in place. When a warning says <strong>Re-check could not read</strong> a page (some sites refuse
             automated reading), open the page yourself and use <strong>Paste the page&apos;s text instead</strong> under
             that warning: the text is kept for that source and the article is re-checked against it.
             <span className="mt-2 block">

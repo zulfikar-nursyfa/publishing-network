@@ -76,6 +76,7 @@ export function seoColumns(seo) {
 export const verificationSchema = z.object({
   passed: z.boolean(),
   sensitive: z.boolean(),
+  website_mismatch: clipped(300).default(""),
   issues: z.array(clipped(600)).max(20),
   checked_claims: z
     .array(
@@ -453,6 +454,8 @@ export function checkVerification(verification, strictChecks = [], evidence, sen
   const warnings = [];
   const warn = warnOrBlock(warnings, strictChecks);
   if (!verification.passed) warn("verification_failed", VERIFICATION_FAILED);
+  if (verification.website_mismatch?.trim())
+    warnings.push(`Verification: Check the website assignment. ${verification.website_mismatch.trim()}`);
   for (const issue of verification.issues)
     warn("verification_issues", `Verification: ${sentenceNames(issue, sentences)}`);
   const checks = sentences

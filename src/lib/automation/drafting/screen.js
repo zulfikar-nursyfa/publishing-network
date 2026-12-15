@@ -36,10 +36,11 @@ export async function screenStories(db, website, network, stories) {
     db.from("categories").select("name, description").eq("website_id", website.id).is("archived_at", null),
   ]);
   if (niche.error || categories.error) throw new Error("Could not load the niche guide for story screening");
+  const site = { ...website, niche: niche.data };
   const output = await generateForEditor(db, website.id, {
     model: textModelFor({ website, network }),
     operation: "screen",
-    prompt: screenPrompt(website, nicheGuideFor({ ...website, niche: niche.data }), categories.data, stories),
+    prompt: screenPrompt(site, nicheGuideFor(site), categories.data, stories),
     schema: screenSchema,
     maxOutputTokens: 2048,
   });

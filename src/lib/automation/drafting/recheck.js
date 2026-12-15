@@ -9,6 +9,7 @@ import {
   verificationSchema,
 } from "../draft-checks";
 import { collectEvidence, pageKey } from "../evidence";
+import { loginPage } from "../page-text";
 import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
 import { UNREAD_SOURCE } from "../unread-source";
@@ -84,44 +85,67 @@ async function loadArticle(db, job) {
   return { ...article.data, body: bodyText(article.data.body), hasImage: featured.count > 0 };
 }
 
-/** Reads the article's current sources, reusing pages the draft already collected. */
-async function recollectStep(db, job, worker, { context }) {
+class UnreadableSources extends PermanentJob {
+  constructor(warnings) {
+    super("Re-check found no readable source pages. Paste source text or add accessible article pages.");
+    this.warnings = warnings;
+  }
+}
+
+/** Keep prior verification findings until a successful check replaces them, even when every URL failed. */
+export function failedRecheckWarnings(previous = [], error, message) {
+  const kept = previous.filter(
+    (warning) => !warning.startsWith(error instanceof UnreadableSources ? "Re-check " : "Re-check stopped:"),
+  );
+  return [
+    ...new Set([
+      ...kept,
+      ...(error instanceof UnreadableSources ? error.warnings : []),
+      `Re-check stopped: ${message}`,
+    ]),
+  ];
+}
+
+/** Refresh sources after edits. Pasted evidence is authoritative, cached copies are a fallback. */
+async function recollectStep(db, job, worker, { context, read = collectEvidence }) {
   const state = structuredClone(job.state);
-  const { data: sources, error } = await db.from("article_sources").select("url").eq("article_id", job.article_id);
+  delete state.image_fallback;
+  const { data: sources, error } = await db
+    .from("article_sources")
+    .select("url")
+    .eq("article_id", job.article_id)
+    .eq("website_id", job.website_id);
   if (error) throw new Error("Could not load the article's sources");
   // Pages read before (by the draft or an earlier re-check) are reused, so a site that now refuses
   // (HTTP 403/429) or a link written in another encoding does not lose its text (PM review 30 Nov).
   const collected = new Map(
-    [...(state.evidence ?? []), ...(state.checked_evidence ?? [])].map((page) => [pageKey(page.url), page]),
+    [...(state.evidence ?? []), ...(state.checked_evidence ?? [])]
+      .filter((page) => page.pasted || (page.text && !loginPage(page.title ?? "", page.text)))
+      .map((page) => [pageKey(page.url), page]),
   );
   const unique = [...new Map(sources.map((source) => [pageKey(source.url), source.url])).values()];
   const urls = unique.slice(0, MAX_PAGES);
   const robots = new Map();
-  const results = await Promise.allSettled(
-    urls.map((url) => {
+  const results = await Promise.all(
+    urls.map(async (url) => {
       const cached = collected.get(pageKey(url));
-      if (cached && "image_url" in cached) return cached;
-      // Pages read before pages carried their preview image are read once more for it; the old copy stands if that fails.
-      return collectEvidence(url, context.sources, { robots }).catch((error) => {
-        if (cached) return cached;
-        throw error;
-      });
+      if (cached?.pasted) return { page: cached };
+      try {
+        return { page: await read(url, context.sources, { robots }) };
+      } catch (error) {
+        const hint = cached
+          ? "Used a saved copy. Paste the current text if the page has changed."
+          : "Paste the article text below or add another accessible source.";
+        return { page: cached, warning: `${UNREAD_SOURCE}${url}: ${error.message}. ${hint}` };
+      }
     }),
   );
-  state.recheck_evidence = results.filter((result) => result.status === "fulfilled").map((result) => result.value);
+  state.recheck_evidence = results.map(({ page }) => page).filter(Boolean);
   state.recheck_skipped = [
-    ...results.flatMap((result, index) =>
-      result.status === "rejected"
-        ? [
-            `${UNREAD_SOURCE}${urls[index]}: ${result.reason.message}. ` +
-              "Claims resting on it may show as unsupported; paste the page's text below or check them yourself",
-          ]
-        : [],
-    ),
+    ...results.map(({ warning }) => warning).filter(Boolean),
     ...unique.slice(MAX_PAGES).map((url) => `Re-check did not read ${url}: it reads ${MAX_PAGES} sources at most`),
   ];
-  if (!state.recheck_evidence.length)
-    throw new PermanentJob("Re-check found no readable source pages; add accessible article pages as sources");
+  if (!state.recheck_evidence.length) throw new UnreadableSources(state.recheck_skipped);
   return { state, next: "reverify" };
 }
 
@@ -136,7 +160,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
     schema: verificationSchema,
     assertControls,
     prompt: verifyPrompt(
-      promptData(context, state.recheck_evidence),
+      promptData(context, state.recheck_evidence, { verifying: true }),
       sentences,
       nicheGuideFor(context.website),
       networkRulesFor(context.website),
@@ -176,9 +200,10 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
 /** A source or AI image (see pickImage) for an article that still has none; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const state = structuredClone(job.state);
+  delete state.image_fallback;
   const article = await loadArticle(db, job);
   if (article.hasImage || !EDITABLE.includes(article.status)) return { state, next: null };
-  const { warnings } = await pickImage(
+  const { warnings, fallback } = await pickImage(
     { ...context, db, job, worker, article, draft: article, pages: state.checked_evidence, assertControls },
     async (image) => {
       const { error } = await db
@@ -188,6 +213,7 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
       return image;
     },
   );
+  if (fallback) return { state: { ...state, image_fallback: fallback }, next: "reillustrate" };
   const others = (state.warnings ?? []).filter((existing) => !IMAGE_WARNING.test(existing));
   state.warnings = [...others, ...warnings];
   return { state, next: null };

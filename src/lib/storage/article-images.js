@@ -9,6 +9,10 @@ export const FEATURED_IMAGE_REUSED_MESSAGE =
 
 export async function featuredImageUsedElsewhere(db, websiteId, identity) {
   const { data, error } = await db.rpc("featured_image_used_elsewhere", { target_website: websiteId, identity });
+  if (error?.code === "PGRST202" || error?.code === "42883")
+    throw new ImageFileError(
+      "Featured image checks are unavailable. Ask an administrator to verify Supabase migration 73 and reload the schema cache.",
+    );
   if (error) throw new ImageFileError(`Could not check featured image reuse: ${error.message}`);
   return data;
 }

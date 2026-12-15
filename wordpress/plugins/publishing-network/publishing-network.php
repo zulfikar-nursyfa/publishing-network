@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Publishing Network Connector
  * Description: Lets the Publishing Network dashboard publish to this site safely. Stores the dashboard's article ID on each post so retries can find an existing post instead of creating a duplicate, and exposes a status endpoint for the "Test connection" button embeds X and Instagram posts pasted on their own line, and reports clicks on phone, email and WhatsApp links to Google Analytics, tells Bing (IndexNow) about new and updated posts, and allows AI search bots in robots.txt.
- * Version: 2.1.0
+ * Version: 2.2.0
  * Requires at least: 5.8
  * Author: Publishing Network
  * Update URI: __PN_DASHBOARD_URL__/api/connector/info
@@ -20,7 +20,9 @@ if ( defined( 'PN_CONNECTOR_VERSION' ) ) {
 	return;
 }
 
-const PN_CONNECTOR_VERSION = '2.1.0';
+const PN_CONNECTOR_VERSION = '2.2.0';
+const PN_POSITION_META = 'pn_featured_position';
+const PN_POSITION_PATTERN = '^([1-9][0-9]*):(100|[1-9]?[0-9]),(100|[1-9]?[0-9])$';
 const PN_ARTICLE_META      = 'pn_article_id';
 const PN_UPDATE_INFO_URL   = '__PN_DASHBOARD_URL__/api/connector/info';
 
@@ -78,6 +80,22 @@ add_action(
 			)
 		);
 
+		register_post_meta(
+			'post',
+			PN_POSITION_META,
+			array(
+				'type'              => 'string',
+				'single'            => true,
+				'show_in_rest'      => array( 'schema' => array( 'pattern' => '^$|' . PN_POSITION_PATTERN ) ),
+				'sanitize_callback' => static function ( $value ) {
+					return is_string( $value ) && preg_match( '/' . PN_POSITION_PATTERN . '/D', $value ) ? $value : '';
+				},
+				'auth_callback'     => static function ( $allowed, $key, $post_id ) {
+					return current_user_can( 'edit_post', $post_id );
+				},
+			)
+		);
+
 		// Yoast SEO keeps its fields in protected post meta; registering them lets the dashboard set
 		// the SEO title, meta description and focus keyphrase when it publishes.
 		foreach ( array( '_yoast_wpseo_title', '_yoast_wpseo_metadesc', '_yoast_wpseo_focuskw' ) as $key ) {
@@ -97,6 +115,56 @@ add_action(
 		}
 	}
 );
+
+// WordPress uses the same attachment renderer for thumbnails, logos and inline images.
+// Scope styling to the featured image of this specific post, including nested template calls.
+new class {
+	private $thumbnails = array();
+
+	public function __construct() {
+		add_filter( 'post_thumbnail_size', array( $this, 'size' ), 99, 2 );
+		add_action( 'begin_fetch_post_thumbnail_html', array( $this, 'begin' ), 10, 2 );
+		add_action( 'end_fetch_post_thumbnail_html', array( $this, 'end' ) );
+		add_filter( 'wp_get_attachment_image_attributes', array( $this, 'attributes' ), 99, 2 );
+	}
+
+	private function position( $post_id, $attachment_id ) {
+		$value = get_post_meta( $post_id, PN_POSITION_META, true );
+		if ( ! is_string( $value ) || ! preg_match( '/' . PN_POSITION_PATTERN . '/D', $value, $parts )
+			|| (string) $attachment_id !== $parts[1] ) {
+			return '';
+		}
+		return $parts[2] . '% ' . $parts[3] . '%';
+	}
+
+	public function size( $size, $post_id ) {
+		if ( is_string( $size ) && 'full' !== $size && $this->position( $post_id, get_post_thumbnail_id( $post_id ) ) ) {
+			// A hard-cropped derivative has already lost pixels. Let WP build an uncropped srcset.
+			$sizes = wp_get_registered_image_subsizes();
+			if ( ! empty( $sizes[ $size ]['crop'] ) ) {
+				return 'full';
+			}
+		}
+		return $size;
+	}
+
+	public function begin( $post_id, $attachment_id ) {
+		$this->thumbnails[] = array( $attachment_id, $this->position( $post_id, $attachment_id ) );
+	}
+
+	public function end() {
+		array_pop( $this->thumbnails );
+	}
+
+	public function attributes( $attr, $attachment ) {
+		$current = end( $this->thumbnails );
+		if ( $current && $current[1] && (int) $attachment->ID === (int) $current[0] ) {
+			$style = isset( $attr['style'] ) ? rtrim( $attr['style'], ' ;' ) . ';' : '';
+			$attr['style'] = $style . 'object-position:' . $current[1] . ';';
+		}
+		return $attr;
+	}
+};
 
 // X and Instagram posts pasted on their own line in an article. WordPress no longer embeds Instagram
 // (its oEmbed needs a Facebook app token); the official embed markup needs no API call for either.
@@ -288,6 +356,7 @@ add_action(
 					$user = wp_get_current_user();
 					return array(
 						'plugin_version' => PN_CONNECTOR_VERSION,
+						'featured_image_position' => true,
 						'wp_version'     => get_bloginfo( 'version' ),
 						'site_name'      => get_bloginfo( 'name' ),
 						'site_url'       => home_url(),

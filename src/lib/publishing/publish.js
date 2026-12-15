@@ -1,5 +1,5 @@
 import { imageCredit, inlineImageIds, toWordPressContent } from "@/lib/publishing/content";
-import { WordPressError } from "@/lib/wordpress/client";
+import { REQUIRED_PLUGIN_VERSION, WordPressError } from "@/lib/wordpress/client";
 
 /**
  * @typedef {{id: string, attemptCount: number, maxAttempts: number}} ClaimedPublication
@@ -13,7 +13,7 @@ import { WordPressError } from "@/lib/wordpress/client";
  * @property {FeaturedImage[]} [inlineImages] The images the body places with [image:<id>] lines.
  * @property {import("../wordpress/client").WordPressConnection|null} connection
  *
- * @typedef {{id: string, storagePath: string|null, identity?: string|null, wpMediaId: number|null, altText: string|null, caption: string|null, credit: string|null, sourceKind: string}} FeaturedImage
+ * @typedef {{id: string, storagePath: string|null, identity?: string|null, position?: {x: number, y: number}|null, wpMediaId: number|null, altText: string|null, caption: string|null, credit: string|null, sourceKind: string}} FeaturedImage
  *
  * @typedef {Object} PublishStore
  * @property {(articleId: string, actorId: string|null) => Promise<ClaimedPublication|null>} claim
@@ -104,6 +104,13 @@ export async function publishArticle(articleId, actorId, store, wordpressFor, op
           false,
         );
       }
+      // Older connectors silently ignore unknown post meta. Check before uploading any media.
+      if (context.image?.position && !(await wordpress.getStatus()).featured_image_position) {
+        return fail(
+          `Update the WordPress connector to ${REQUIRED_PLUGIN_VERSION} or newer to publish a positioned image.`,
+          false,
+        );
+      }
       const fields = {
         articleId,
         title: context.article.title,
@@ -119,6 +126,7 @@ export async function publishArticle(articleId, actorId, store, wordpressFor, op
         status: "publish",
         categoryIds: context.category ? [context.category.wpTermId] : [],
         tagIds: await wordpress.ensureTags(context.article.tags ?? []),
+        imagePosition: context.image?.position ?? null,
         featuredMediaId: context.image ? await uploadImage(context.image, context, store, wordpress) : null,
         seo: context.article.seo,
         date: context.article.originalPublishedAt ?? null,

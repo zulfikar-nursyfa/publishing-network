@@ -173,6 +173,7 @@ function imageFields(row) {
     storagePath: row.storage_path,
     identity: row.image_identity,
     wpMediaId: row.wp_media_id,
+    position: row.focal_x == null ? null : { x: row.focal_x, y: row.focal_y },
     altText: row.alt_text,
     caption: row.caption,
     credit: row.credit,

@@ -240,6 +240,21 @@ export const articleImageSchema = z
       context.addIssue({ code: "custom", path: ["license"], message: "Record the licence or the page granting use" });
   });
 
+const focalCoordinate = z.union([
+  z.literal("").transform(() => null),
+  z
+    .string()
+    .regex(/^(?:100|[1-9]?\d)$/)
+    .transform(Number),
+]);
+
+export const featuredImageSchema = articleImageSchema
+  .safeExtend({ focal_x: focalCoordinate, focal_y: focalCoordinate })
+  .refine((image) => (image.focal_x === null) === (image.focal_y === null), {
+    message: "Set both coordinates or use the theme default",
+    path: ["focal_x"],
+  });
+
 /** Parses "url | title | publisher" lines. Returns the sources or a line-specific error. */
 export function parseSourceLines(text) {
   const sources = [];

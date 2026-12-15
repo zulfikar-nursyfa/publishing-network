@@ -5,14 +5,14 @@
  * Kept free of Next.js and Supabase imports so it can be unit tested with a fake fetch.
  */
 
-export const REQUIRED_PLUGIN_VERSION = "2.0.0";
+export const REQUIRED_PLUGIN_VERSION = "2.2.0";
 
 /**
  * @typedef {{baseUrl: string, username: string, appPassword: string}} WordPressConnection
  * @typedef {"publish"|"future"|"draft"|"pending"|"private"|"trash"} WordPressPostStatus
  * @typedef {{id: number, status: WordPressPostStatus, link: string, slug: string}} WordPressPost
  * @typedef {{seoTitle?: string|null, metaDescription?: string|null, focusKeyword?: string|null}} PostSeo
- * @typedef {{articleId: string, title: string, content: string, excerpt?: string|null, slug?: string|null, status: "publish"|"draft", categoryIds?: number[], tagIds?: number[], featuredMediaId?: number|null, seo?: PostSeo, date?: string|null}} NewPost
+ * @typedef {{articleId: string, title: string, content: string, excerpt?: string|null, slug?: string|null, status: "publish"|"draft", categoryIds?: number[], tagIds?: number[], featuredMediaId?: number|null, imagePosition?: {x: number, y: number}|null, seo?: PostSeo, date?: string|null}} NewPost
  * @typedef {{id: number, name: string, slug: string, description?: string}} WordPressCategory
  * @typedef {ReturnType<typeof createWordPressClient>} WordPressClient
  */
@@ -128,7 +128,7 @@ export function createWordPressClient(connection, options = {}) {
 
     /** Replaces an existing post's content, e.g. republishing a corrected article into its draft. */
     async updatePost(id, post) {
-      return request("POST", `/wp/v2/posts/${id}?_fields=id,status,link,slug`, postBody(post));
+      return request("POST", `/wp/v2/posts/${id}?_fields=id,status,link,slug`, postBody(post, true));
     },
 
     /** Tag ids for these names, creating tags WordPress does not have yet. */
@@ -200,7 +200,7 @@ export function createWordPressClient(connection, options = {}) {
 }
 
 /** @param {NewPost} post */
-function postBody(post) {
+function postBody(post, updating = false) {
   return {
     title: post.title,
     content: post.content,
@@ -215,6 +215,13 @@ function postBody(post) {
     // Yoast SEO fields; empty values let Yoast fall back to the post title and excerpt.
     meta: {
       pn_article_id: post.articleId,
+      // Bind the point to this attachment. An empty value clears an earlier draft's position.
+      pn_featured_position:
+        post.featuredMediaId && post.imagePosition
+          ? `${post.featuredMediaId}:${post.imagePosition.x},${post.imagePosition.y}`
+          : updating
+            ? ""
+            : undefined,
       _yoast_wpseo_title: post.seo?.seoTitle ?? "",
       _yoast_wpseo_metadesc: post.seo?.metaDescription ?? "",
       _yoast_wpseo_focuskw: post.seo?.focusKeyword ?? "",

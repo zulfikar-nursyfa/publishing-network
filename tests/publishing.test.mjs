@@ -57,7 +57,7 @@ function setup({
   };
   const publish = (options) => publishArticle("a", null, store, () => wordpress, options);
   const unpublish = () => unpublishArticle("a", null, null, store, () => wordpress);
-  return { calls, publish, unpublish };
+  return { calls, publish, unpublish, context, wordpress };
 }
 
 test("automatic publishing stops when beforeWrite blocks it", async () => {
@@ -180,4 +180,34 @@ test("automation controls fail closed", () => {
   assert.equal(automationBlockReason(site, { automation_paused: true }), "Network automation is paused");
   assert.equal(automationBlockReason({ automation_mode: "off" }, {}), "Website automation is off");
   assert.ok(automationBlockReason(site, null));
+});
+
+test("a custom position requires connector support before any upload or write", async () => {
+  const { context, wordpress, calls, publish } = setup();
+  context.image = { id: "image", storagePath: "site/image.jpg", position: { x: 0, y: 80 } };
+  wordpress.getStatus = async () => ({ plugin_version: "2.1.0" });
+  const result = await publish();
+  assert.equal(result.outcome, "failed");
+  assert.match(result.error, /connector/);
+  assert.equal(calls.created, 0);
+});
+
+test("position follows the selected upload on create and republish without changing reconciliation", async () => {
+  for (const existing of [false, true]) {
+    const { context, wordpress, publish } = setup({ existing, postStatus: existing ? "draft" : "publish" });
+    context.image = { id: "image", wpMediaId: 123, position: { x: 90, y: 0 } };
+    wordpress.getStatus = async () => ({ featured_image_position: true });
+    let sent;
+    wordpress[existing ? "updatePost" : "createPost"] = async (...args) => {
+      sent = args.at(-1);
+      return { id: 42 };
+    };
+    assert.equal((await publish()).outcome, "published");
+    assert.deepEqual(sent.imagePosition, { x: 90, y: 0 });
+    assert.equal(sent.featuredMediaId, 123);
+  }
+  const { context, publish, calls } = setup({ existing: true });
+  context.image = { id: "image", wpMediaId: 123, position: { x: 10, y: 20 } };
+  assert.equal((await publish()).outcome, "published");
+  assert.equal(calls.updated, 0);
 });

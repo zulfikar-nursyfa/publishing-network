@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { removeArticleImage, uploadArticleImage } from "@/lib/storage/article-images";
 import { readImageFile } from "@/lib/storage/image-file";
 import { createClient } from "@/lib/supabase/server";
-import { MAX_ARTICLE_IMAGE_BYTES, articleImageSchema, fieldErrorsFrom } from "@/lib/validation";
+import { MAX_ARTICLE_IMAGE_BYTES, articleImageSchema, featuredImageSchema, fieldErrorsFrom } from "@/lib/validation";
 
 /** Same rule as article content: images are frozen once approved. */
 const EDITABLE = ["draft", "in_review", "rejected"];
@@ -23,19 +23,24 @@ async function loadEditableArticle(articleId) {
   if (!article) return { error: "Article not found" };
   if (!EDITABLE.includes(article.status))
     return { error: "Approved or published articles cannot be changed. Return it to draft first." };
-  const { data: current } = await supabase
+  const { data: current, error } = await supabase
     .from("article_images")
-    .select("id, storage_path")
+    .select("id, storage_path, updated_at, alt_text, caption, credit, source_kind")
     .eq("article_id", articleId)
+    .eq("website_id", article.website_id)
     .eq("role", "featured")
     .maybeSingle();
+  if (error) return { error: "Could not load the current image. Reload and try again." };
   return { user, supabase, article, current };
 }
 
 export async function saveFeaturedImage(articleId, _prev, formData) {
   const { error: loadError, user, supabase, article, current } = await loadEditableArticle(articleId);
   if (loadError) return { error: loadError };
-  const parsed = articleImageSchema.safeParse(Object.fromEntries(formData));
+  const stale = "The featured image changed. Reload the article before saving again.";
+  if (formData.get("image_id") !== (current?.id ?? "") || formData.get("image_version") !== (current?.updated_at ?? ""))
+    return { error: stale };
+  const parsed = featuredImageSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Check the highlighted fields", fieldErrors: fieldErrorsFrom(parsed.error) };
 
   let path = null;
@@ -47,20 +52,34 @@ export async function saveFeaturedImage(articleId, _prev, formData) {
     return { error: error.message, fieldErrors: { file: error.message } };
   }
 
-  // Any change forgets an earlier WordPress upload, so publishing sends the current version.
-  const columns = { ...parsed.data, ...(path ? { storage_path: path, url: null } : {}), wp_media_id: null };
-  const { error } = current
-    ? await supabase.from("article_images").update(columns).eq("id", current.id)
-    : await supabase.from("article_images").insert({
+  // Focus belongs to the post. A position-only edit can reuse the same WordPress upload.
+  const mediaChanged =
+    path || ["alt_text", "caption", "credit", "source_kind"].some((key) => current?.[key] !== parsed.data[key]);
+  const columns = {
+    ...parsed.data,
+    ...(path ? { storage_path: path, url: null } : {}),
+    ...(mediaChanged ? { wp_media_id: null } : {}),
+  };
+  const query = current
+    ? supabase
+        .from("article_images")
+        .update(columns)
+        .eq("id", current.id)
+        .eq("article_id", articleId)
+        .eq("website_id", article.website_id)
+        .eq("role", "featured")
+        .eq("updated_at", current.updated_at)
+    : supabase.from("article_images").insert({
         ...columns,
         article_id: articleId,
         website_id: article.website_id,
         role: "featured",
         created_by: user.id,
       });
-  if (error) {
+  const { data: saved, error } = await query.select("id").maybeSingle();
+  if (error || !saved) {
     await removeArticleImage(supabase, path);
-    return { error: error.message };
+    return { error: error?.message ?? stale };
   }
   if (path && current) await removeArticleImage(supabase, current.storage_path);
 
@@ -70,7 +89,13 @@ export async function saveFeaturedImage(articleId, _prev, formData) {
     entityId: articleId,
     websiteId: article.website_id,
     actorId: user.id,
-    details: { source_kind: parsed.data.source_kind, credit: parsed.data.credit },
+    details: {
+      image_id: saved.id,
+      source_kind: parsed.data.source_kind,
+      credit: parsed.data.credit,
+      focal_x: parsed.data.focal_x,
+      focal_y: parsed.data.focal_y,
+    },
   });
   revalidatePath(`/articles/${articleId}`);
   return { ok: true, message: "Featured image saved." };

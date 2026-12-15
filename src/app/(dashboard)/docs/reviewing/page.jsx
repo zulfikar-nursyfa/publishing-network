@@ -60,6 +60,12 @@ export default function ReviewingPage() {
             permission. Use <strong>Save image</strong> after editing those fields. AI images must be presented as
             illustrations, not photographs of a real event.
           </Step>
+          <Step title="Check the featured image crops">
+            In <strong>Image position</strong>, drag the point onto the subject or adjust the Horizontal and Vertical sliders.
+            The three sample crops show which edges may be trimmed. Each theme sets its own frame. Choose <strong>Save image</strong> to keep
+            the position with this image. Other options keep their own positions. Replacing the file starts with the theme
+            default. To clear a position, choose <strong>Use theme default</strong> and save.
+          </Step>
           <Step title="Approve or explain a rejection">
             Use <Path>Review and publish → Approve</Path> when it is ready. <strong>Reject</strong> requires a Review
             note explaining why.

@@ -16,8 +16,21 @@ export default function ConnectorPage() {
           <li>lets the dashboard set the Yoast SEO title, meta description and focus keyphrase;</li>
           <li>embeds X and Instagram links pasted on their own line;</li>
           <li>reports clicks on phone, email and WhatsApp links to Google Analytics;</li>
+          <li>applies saved image positions to WordPress featured images from version 2.2.0.</li>
           <li>answers the Test connection button.</li>
         </List>
+      </Section>
+
+      <Section title="Featured image positioning">
+        <p>
+          Update the connector to 2.2.0 or later before publishing an article with a custom position. The connector
+          keeps the full source available for cropped sizes and sets the focus on standard WordPress featured images.
+          The theme controls the frame. An image shown in full looks the same at every position.
+        </p>
+        <p>
+          For custom cards, use <Code>get_the_post_thumbnail()</Code> and <Code>object-fit: cover</Code>. Background images
+          and direct attachment URLs bypass the featured image hooks. Check homepage and category cards on mobile and desktop.
+        </p>
       </Section>
 
       <Section title="How it updates itself">
@@ -74,7 +87,7 @@ export default function ConnectorPage() {
           </Step>
           <Step title="Check it">
             In the dashboard, open the website&apos;s settings and click <strong>Test connection</strong>. The Connector
-            card should show 2.0.0 or newer with no warning.
+            card should show 2.2.0 or newer with no warning.
           </Step>
         </Steps>
         <Note tone="warning" title="Do the two steps together">

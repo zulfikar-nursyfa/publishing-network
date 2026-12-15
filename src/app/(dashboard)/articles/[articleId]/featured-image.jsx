@@ -1,17 +1,18 @@
 "use client";
 
+import { startTransition } from "react";
 import { ImageIcon, Trash2 } from "lucide-react";
 import { chooseFeaturedImage, removeFeaturedImage, saveFeaturedImage } from "@/app/actions/images";
 import { ActionForm, useActionStateWithNotice, SubmitButton } from "@/components/form-controls";
-import { Badge, Card, Field, inputClass } from "@/components/ui";
+import { Badge, Card } from "@/components/ui";
 import { IMAGE_SOURCE_KINDS } from "@/lib/validation";
 import { ImageFields } from "../image-fields";
+import { ImagePosition, cropStyle } from "./image-position";
 
 const describe = (image) => `${IMAGE_SOURCE_KINDS[image.source_kind]}${image.credit ? ` · ${image.credit}` : ""}`;
 
 export function FeaturedImage({ articleId, image, options = [], readOnly }) {
-  const previewUrl = image?.previewUrl;
-  const [state, action] = useActionStateWithNotice(saveFeaturedImage.bind(null, articleId), {});
+  const [state, action, pending] = useActionStateWithNotice(saveFeaturedImage.bind(null, articleId), {});
   const errors = state.fieldErrors ?? {};
 
   return (
@@ -21,17 +22,42 @@ export function FeaturedImage({ articleId, image, options = [], readOnly }) {
       description="Prefer owned, then licensed, then official press images. AI illustrations are labelled as such when published."
       actions={image?.wp_media_id ? <Badge tone="green">in WordPress</Badge> : null}
     >
-      {previewUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL from private storage
-        <img
-          src={previewUrl}
-          alt={image.alt_text ?? ""}
-          className="mb-5 max-h-72 w-full rounded-lg border object-cover"
-        />
+      {image && readOnly ? <p className="mb-5 text-sm text-muted-foreground">{describe(image)}</p> : null}
+      {readOnly ? (
+        image ? (
+          <ImagePosition image={image} errors={{}} readOnly />
+        ) : (
+          <p className="text-sm text-muted-foreground">No featured image.</p>
+        )
+      ) : (
+        <form
+          key={image ? `${image.id}-${image.updated_at}` : "new"}
+          onSubmit={(event) => {
+            // Keep the selected file and its focus together across validation errors.
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            startTransition(() => action(data));
+          }}
+        >
+          <fieldset disabled={pending} className="min-w-0 space-y-4">
+            <ImagePosition image={image} errors={errors} />
+            <ImageFields errors={errors} image={image} idPrefix="image" />
+            <SubmitButton variant="secondary" disabled={pending}>
+              {pending ? "Saving…" : "Save image"}
+            </SubmitButton>
+          </fieldset>
+        </form>
+      )}
+      {image && !readOnly ? (
+        <ActionForm action={removeFeaturedImage.bind(null, articleId)} className="mt-2">
+          <SubmitButton variant="danger-outline" confirm="Remove the featured image?" confirmLabel="Remove">
+            <Trash2 />
+            Remove image
+          </SubmitButton>
+        </ActionForm>
       ) : null}
-      {image ? <p className="mb-5 text-sm text-muted-foreground">{describe(image)}</p> : null}
       {options.length ? (
-        <div className="mb-5 space-y-2">
+        <div className="mt-5 space-y-2">
           <div className="text-sm font-medium">Other image{options.length === 1 ? "" : "s"}</div>
           <div className="grid gap-3 sm:grid-cols-2">
             {options.map((option) => (
@@ -40,6 +66,7 @@ export function FeaturedImage({ articleId, image, options = [], readOnly }) {
                   // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL from private storage
                   <img
                     src={option.previewUrl}
+                    style={cropStyle(option)}
                     alt={option.alt_text ?? ""}
                     className="mb-2 aspect-video w-full rounded-md object-cover"
                   />
@@ -56,40 +83,6 @@ export function FeaturedImage({ articleId, image, options = [], readOnly }) {
             ))}
           </div>
         </div>
-      ) : null}
-      {readOnly ? (
-        image ? null : (
-          <p className="text-sm text-muted-foreground">No featured image.</p>
-        )
-      ) : (
-        <form key={image ? `${image.id}-${image.updated_at}` : "new"} action={action} className="space-y-4">
-          <Field
-            label={image ? "Replace image" : "Image"}
-            htmlFor="image-file"
-            error={errors.file}
-            hint="PNG, JPEG or WebP, at most 3 MB."
-          >
-            <input
-              id="image-file"
-              name="file"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className={inputClass}
-            />
-          </Field>
-          <ImageFields errors={errors} image={image} idPrefix="image" />
-          <SubmitButton variant="secondary" pendingLabel="Saving…">
-            Save image
-          </SubmitButton>
-        </form>
-      )}
-      {image && !readOnly ? (
-        <ActionForm action={removeFeaturedImage.bind(null, articleId)} className="mt-2">
-          <SubmitButton variant="danger-outline" confirm="Remove the featured image?" confirmLabel="Remove">
-            <Trash2 />
-            Remove image
-          </SubmitButton>
-        </ActionForm>
       ) : null}
     </Card>
   );

@@ -23,12 +23,13 @@ export async function generateForJob(
   db,
   job,
   worker,
-  { model, operation, prompt, schema, search = false, image = false, assertControls },
+  { model, operation, prompt, schema, search = false, image = false, previews = [], assertControls },
 ) {
-  const contents = [{ role: "user", parts: [{ text: prompt }] }];
+  const parts = [{ text: prompt }, ...previews.map((data) => ({ inlineData: { mimeType: "image/jpeg", data } }))];
+  const contents = [{ role: "user", parts }];
   const jsonSchema = schema ? responseSchema(schema) : null;
   // An image is billed as output tokens (about 1,300 at 1K resolution).
-  const outputTokens = search ? 2048 : image ? 4096 : 8192;
+  const outputTokens = search ? 2048 : image ? 4096 : previews.length ? 1024 : 8192;
   const parse = (response) =>
     search ? response : image ? responseImage(response) : schema.parse(responseJson(response));
   const inputHash = createHash("sha256")
@@ -92,7 +93,7 @@ export async function generateForJob(
       ? await client.search(model, contents, outputTokens)
       : image
         ? await client.image(model, contents)
-        : await client.generate(model, contents, jsonSchema);
+        : await client.generate(model, contents, jsonSchema, outputTokens, previews.length ? 20_000 : undefined);
   } catch (error) {
     await settle(error.uncertain ? "uncertain" : "failed", { explanation: error.message });
     throw error;

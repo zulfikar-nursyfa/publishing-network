@@ -2,10 +2,13 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { generateForJob } from "@/lib/ai/usage";
 import { serverEnv } from "@/lib/env";
-import { removeArticleImage, uploadUnusedFeaturedImage } from "@/lib/storage/article-images";
+import {
+  featuredImageUsedElsewhere,
+  removeArticleImage,
+  uploadUnusedFeaturedImage,
+} from "@/lib/storage/article-images";
 import { sniffImage } from "@/lib/storage/image-file";
-import { MAX_ARTICLE_IMAGE_BYTES } from "@/lib/validation";
-import { fetchPublicImage } from "../evidence";
+import { imageCandidates, selectSourceImage } from "./source-images";
 import { networkKindFor } from "./context";
 import { DeferredJob, LostLease } from "./errors";
 import { imagePrompt } from "./prompts";
@@ -19,24 +22,16 @@ export function stopsJob(error) {
   );
 }
 
-/** The image to reuse: the feed's own, else the preview image of a page the draft read; null when neither. */
-export function imageCandidate(story, source, pages = []) {
-  if (story.image_url) return { url: story.image_url, credit: source?.name, pageUrl: story.url, source };
-  const page = pages.find((entry) => entry.image_url);
-  const pageSource = page && { ...source, name: page.publisher, attribution_note: null };
-  return page ? { url: page.image_url, credit: page.publisher, pageUrl: page.url, source: pageSource } : null;
-}
-
-export async function sourceImage(db, article, story, candidate) {
-  const file = sniffImage(await fetchPublicImage(candidate.url));
-  if (!file || file.bytes.length > MAX_ARTICLE_IMAGE_BYTES) throw new Error("not a PNG, JPEG or WebP under 3 MB");
+async function sourceImage(context, candidates) {
+  const { db, article, draft } = context;
+  const { candidate, file } = await selectSourceImage(context, candidates);
   return {
     storage_path: await uploadUnusedFeaturedImage(db, article, file),
     source_kind: "press",
     credit: candidate.credit,
     source_url: candidate.pageUrl,
     license: candidate.source?.attribution_note ?? "Source image used with credit",
-    alt_text: story.title.slice(0, 300),
+    alt_text: draft.title.slice(0, 300),
   };
 }
 
@@ -61,35 +56,30 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
   };
 }
 
-/**
- * Finds one image for an article, trying each provider in order: the story's own image (feed or source page),
- * then an AI illustration. `save` runs on each image found; if it throws, the next provider is tried.
- * A provider's failure only adds a warning (the editor can still upload an image); jobs stop only for stopsJob errors.
- * Returns { image, warnings }.
- */
-export async function pickImage(
-  { db, job, worker, article, draft, story, website, sources, pages, assertControls },
-  save = (image) => image,
-) {
-  const source = sources.find((row) => row.id === story.source_id);
-  const candidate = imageCandidate(story, source, pages);
-  const providers = [
-    candidate && ["Source image not added", () => sourceImage(db, article, story, candidate)],
-    ["AI image not generated", () => aiImage(db, job, worker, article, draft, assertControls, networkKindFor(website))],
-  ].filter(Boolean);
-  const warnings = [];
-  for (const [label, makeImage] of providers) {
-    let image;
-    try {
-      image = await makeImage();
-      return { image: await save(image), warnings };
-    } catch (error) {
-      if (image) await removeArticleImage(db, image.storage_path);
-      if (stopsJob(error)) throw error;
-      warnings.push(`${label}: ${error.message}`);
-    }
+/** One provider per worker lease. Give generation its own tick after source screening. */
+export async function pickImage(context, save = (image) => image, { source = sourceImage, generate = aiImage } = {}) {
+  const { db, job, worker, article, draft, story, website, sources, pages, assertControls } = context;
+  const candidates = job.state.image_fallback ? [] : imageCandidates(story, sources, pages);
+  const warnings = job.state.image_fallback ? [job.state.image_fallback] : [];
+  // With migration 73 missing, neither provider can attach a file. Fail before paying for either.
+  try {
+    await featuredImageUsedElsewhere(db, article.website_id, null);
+  } catch (error) {
+    return { image: null, warnings: [`Source image not added: ${error.message}`] };
   }
-  return { image: null, warnings };
+
+  let image;
+  try {
+    image = candidates.length
+      ? await source(context, candidates)
+      : await generate(db, job, worker, article, draft, assertControls, networkKindFor(website));
+    return { image: await save(image), warnings };
+  } catch (error) {
+    if (image) await removeArticleImage(db, image.storage_path);
+    if (stopsJob(error)) throw error;
+    if (candidates.length) return { fallback: `Source image not added: ${error.message}` };
+    return { image: null, warnings: [...warnings, `AI image not generated: ${error.message}`] };
+  }
 }
 
 /**
@@ -99,7 +89,7 @@ export async function pickImage(
 export async function illustrateStep(db, job, worker, { state, context, assertControls }) {
   state.article_id ??= randomUUID();
   const article = { id: state.article_id, website_id: job.website_id };
-  const { image, warnings } = await pickImage({
+  const { image, warnings, fallback } = await pickImage({
     ...context,
     db,
     job,
@@ -109,6 +99,11 @@ export async function illustrateStep(db, job, worker, { state, context, assertCo
     pages: state.evidence,
     assertControls,
   });
+  if (fallback) {
+    state.image_fallback = fallback;
+    return [];
+  }
+  delete state.image_fallback;
   state.images = image ? [{ ...image, role: "featured" }] : [];
   return warnings;
 }

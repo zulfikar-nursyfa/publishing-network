@@ -10,7 +10,7 @@ import { collectStep, needsCorroboration, searchStep, startCorroboration } from 
 import { advance, budgetGuard, loadJobContext, textModelFor } from "./drafting/context";
 import { DeferredJob, LostLease, PermanentJob } from "./drafting/errors";
 import { illustrateStep } from "./drafting/illustrate";
-import { RECHECK_STEPS, syncReviewNote } from "./drafting/recheck";
+import { failedRecheckWarnings, RECHECK_STEPS, syncReviewNote } from "./drafting/recheck";
 import { draftStep, needsRedraft, noteRedraft, promptData, researchStep, verifyStep } from "./drafting/write";
 import { EvidenceError } from "./evidence";
 import { waitingKind } from "./drafting/queue-policy";
@@ -116,7 +116,7 @@ async function runStep(db, job, worker) {
   const writing = WRITING_STEPS[job.step];
   if (!writing) throw new PermanentJob("Unknown drafting step");
   const state = structuredClone(job.state);
-  const data = promptData(context, state.evidence ?? []);
+  const data = promptData(context, state.evidence ?? [], { verifying: job.step === "verify" });
   let warnings = [];
   let redraft = false;
   try {
@@ -133,7 +133,7 @@ async function runStep(db, job, worker) {
   else if (!redraft) state.warnings = [...new Set([...(state.warnings ?? []), ...warnings])];
 
   await loadJobContext(db, job, worker);
-  const step = redraft ? "draft" : corroborate ? "collect" : writing.next;
+  const step = redraft ? "draft" : corroborate ? "collect" : state.image_fallback ? "illustrate" : writing.next;
   return advance(db, job, worker, { state, step, ...queuedNow() });
 }
 
@@ -179,7 +179,7 @@ async function handleFailure(db, job, worker, error) {
     ...(failed && rechecking
       ? {
           step: "create_article",
-          state: { ...job.state, warnings: [...(job.state.warnings ?? []), `Re-check stopped: ${message}`] },
+          state: { ...job.state, warnings: failedRecheckWarnings(job.state.warnings, error, message) },
         }
       : {}),
     last_error: message.slice(0, 1000),

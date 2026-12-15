@@ -13,7 +13,7 @@ export function unreadSource(warning) {
   return warning.startsWith(UNREAD_SOURCE) && end > 0 ? warning.slice(UNREAD_SOURCE.length, end) : null;
 }
 
-/** An evidence page from text a reviewer copied from `url`; image_url is set so Re-check reuses it unread. */
+/** An evidence page from text a reviewer copied from `url`. Re-check preserves pasted text. */
 export function pastedPage(url, text, now = new Date()) {
   const host = new URL(url).hostname.replace(/^www\./, "");
   return {

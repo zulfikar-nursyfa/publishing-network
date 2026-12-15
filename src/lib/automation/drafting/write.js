@@ -10,7 +10,7 @@ import {
   ShortDraftError,
   verificationSchema,
 } from "../draft-checks";
-import { networkKindFor, networkRulesFor, nicheGuideFor, storyTime } from "./context";
+import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
 import { sameStory } from "../titles";
 import { draftPrompt, researchPrompt, verifyPrompt } from "./prompts";
@@ -39,16 +39,18 @@ export function fitEvidence(evidence, limit = MAX_EVIDENCE_CHARS) {
 }
 
 /** The story, website and evidence every writing prompt is based on. */
-export function promptData(context, evidence) {
+export function promptData(context, evidence, { verifying = false } = {}) {
   return JSON.stringify({
     // Lets the AI tell whether an event in a pre-event report has happened yet.
     today: new Date().toISOString().slice(0, 10),
     website: {
       language: context.website.language,
+      niche: context.website.niche?.name,
       topic: context.website.topic,
       audience: context.website.audience,
     },
-    story: { title: context.story.title, published_at: storyTime(context.story) },
+    // The feed item can predate the draft and later edits. It is a lead, never evidence.
+    story: verifying ? undefined : { title: context.story.title },
     // Pages are cited by this number (see ./sources.js).
     evidence: fitEvidence(evidence).map(({ text, title, primary, publisher, published_at }, index) => ({
       source: index + 1,

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pageImage } from "../src/lib/automation/page-text.js";
-import { imageCandidate } from "../src/lib/automation/drafting/illustrate.js";
+import { imageCandidates, selectSourceImage } from "@/lib/automation/drafting/source-images";
+import { pickImage } from "@/lib/automation/drafting/illustrate";
+import { parseFeed } from "@/lib/automation/feed";
+import sharp from "sharp";
 
 test("pageImage reads og:image in either attribute order and resolves relative URLs", () => {
   const page = "https://example.com/news/a";
@@ -24,17 +27,132 @@ test("pageImage ignores missing and non-https images", () => {
   );
 });
 
-test("imageCandidate prefers the feed image, then the first page image, else null", () => {
-  const source = { name: "Feed" };
+test("a full resolution feed image outranks thumbnails and video", () => {
+  const [item] = parseFeed(`<rss><channel><item><title>News</title><link>https://test.example/news</link>
+    <media:thumbnail url="thumb.jpg" />
+    <media:content medium="video" width="1920" url="video.mp4"/>
+    <media:content width="150" url="small.jpg"/>
+    <media:group><media:content width="1200" url="full.jpg"/></media:group>
+    </item></channel></rss>`);
+  assert.equal(item.imageUrl, "full.jpg");
+});
+
+test("feed and page choices are deduplicated without mixing credits or usage terms", () => {
+  const source = { id: "f", name: "Feed", attribution_note: "Feed only" };
+  const story = { source_id: "f", image_url: "https://f.com/i.jpg", url: "https://f.com" };
   const pages = [
     { url: "https://a.com/1", publisher: "A", image_url: null },
     { url: "https://b.com/2", publisher: "B", image_url: "https://b.com/i.jpg" },
+    { url: "https://a.com/3", publisher: "A", image_url: story.image_url },
   ];
-  assert.equal(
-    imageCandidate({ image_url: "https://f.com/i.jpg", url: "https://f.com" }, source, pages).credit,
-    "Feed",
+  const choices = imageCandidates(story, [source], pages);
+  assert.equal(choices.length, 2);
+  assert.equal(choices[0].credit, "Feed");
+  const page = choices[1];
+  assert.deepEqual(
+    [page.url, page.credit, page.pageUrl, page.source],
+    ["https://b.com/i.jpg", "B", "https://b.com/2", null],
   );
-  const fromPage = imageCandidate({ image_url: null }, source, pages);
-  assert.deepEqual([fromPage.url, fromPage.credit, fromPage.pageUrl], ["https://b.com/i.jpg", "B", "https://b.com/2"]);
-  assert.equal(imageCandidate({ image_url: null }, source, []), null);
+  assert.deepEqual(imageCandidates({}, [], []), []);
+});
+
+test("known thumbnails, generic social cards and avatars are skipped before downloading", () => {
+  const pages = [
+    "https://a.com/og.jpg",
+    "https://b.com/og.png",
+    "https://secure.gravatar.com/avatar/?s=500",
+    "https://a.com/photo-150x150.jpg",
+    "https://a.com/photo.avif?w=140",
+    "https://a.com/logo.png",
+    "https://a.com/feature.jpg",
+  ].map((image_url) => ({ image_url, url: "https://a.com/story" }));
+  assert.deepEqual(
+    imageCandidates({}, [], pages).map((c) => c.url),
+    ["https://a.com/feature.jpg"],
+  );
+});
+
+const photo = (width, height) =>
+  sharp({ create: { width, height, channels: 3, background: "navy" } })
+    .jpeg()
+    .toBuffer();
+const context = {
+  website: { ai_model: "gemini-test" },
+  job: { state: {} },
+  draft: { title: "Technology in the classroom" },
+  sources: [],
+  story: {},
+  article: { website_id: "w" },
+};
+
+test("check pixels, skip broken images and choose by visual relevance in a single call", async () => {
+  const choices = ["small", "missing", "bus", "classroom"].map((url) => ({ url }));
+  const selected = await selectSourceImage(context, choices, {
+    download: async (url) => {
+      if (url === "missing") throw new Error("403");
+      return url === "small" ? photo(140, 93) : photo(1200, 630);
+    },
+    generate: async (_db, _job, _worker, options) => {
+      assert.equal(options.previews.length, 2);
+      assert.equal(options.operation, "screen");
+      assert.match(options.prompt, /Technology in the classroom/);
+      assert.equal((await sharp(Buffer.from(options.previews[0], "base64")).metadata()).width, 448);
+      return options.schema.parse({ choice: 2 });
+    },
+  });
+  assert.equal(selected.candidate.url, "classroom");
+  assert.equal((await sharp(selected.file.bytes).metadata()).width, 1200);
+});
+
+test("a thumbnail alone costs no screening call and a model can reject all source photos", async () => {
+  const choices = [{ url: "generic" }];
+  await assert.rejects(
+    selectSourceImage(context, choices, { download: () => photo(150, 150), generate: assert.fail }),
+    /800×450/,
+  );
+  await assert.rejects(
+    selectSourceImage(context, choices, { download: () => photo(800, 450), generate: async () => ({ choice: 0 }) }),
+    /No source image clearly/,
+  );
+});
+
+test("a missing reuse migration stops both providers before any paid call", async () => {
+  const db = {
+    rpc: async (name, args) => {
+      assert.equal(name, "featured_image_used_elsewhere");
+      assert.equal(args.target_website, "w");
+      return { error: { code: "PGRST202", message: "schema cache" } };
+    },
+  };
+  const result = await pickImage({ ...context, db });
+  assert.equal(result.image, null);
+  assert.match(result.warnings[0], /migration 73/);
+  assert.equal(result.fallback, undefined);
+});
+
+test("a rejected photo schedules one illustration on a fresh lease without re-screening", async () => {
+  const calls = [];
+  const options = {
+    ...context,
+    db: { rpc: async () => ({ data: false }) },
+    story: { url: "https://publisher.test/news", image_url: "https://publisher.test/news.jpg" },
+  };
+  const providers = {
+    source: async () => {
+      calls.push("screen");
+      throw new Error("Unrelated");
+    },
+    generate: async () => {
+      calls.push("illustrate");
+      return { source_kind: "ai_generated" };
+    },
+  };
+  const { fallback } = await pickImage(options, undefined, providers);
+  assert.match(fallback, /Unrelated/);
+  assert.deepEqual(calls, ["screen"]);
+  const next = { ...options, job: { state: { image_fallback: fallback } } };
+  const result = await pickImage(next, undefined, providers);
+  assert.equal(result.image.source_kind, "ai_generated");
+  assert.deepEqual(calls, ["screen", "illustrate"]);
+  assert.equal(result.fallback, undefined);
 });

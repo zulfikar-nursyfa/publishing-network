@@ -1,6 +1,6 @@
 import { allowedByRobots } from "./robots";
 import { publishedAt } from "./page-date";
-import { botCheckReason, pageImage, paywallBlockReason, plainEvidence } from "./page-text";
+import { botCheckReason, loginPage, pageImage, paywallBlockReason, plainEvidence } from "./page-text";
 import { EvidenceError, isFetchableUrl, MAX_BYTES, pageTooLarge, publicRequest } from "./public-fetch";
 
 export { robotsAllows } from "./robots";
@@ -130,6 +130,7 @@ export async function collectEvidence(
       const pageTitle = response.body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? hostOf(url.href);
       const botCheck = botCheckReason(url.href, plainEvidence(pageTitle), text);
       if (botCheck) throw new EvidenceError(botCheck);
+      if (loginPage(plainEvidence(pageTitle), text)) throw new EvidenceError("Login page instead of the article");
       if (text.length < MIN_TEXT_LENGTH) throw new EvidenceError("Page has too little readable text");
 
       const source = sourceForUrl(url.href, sources);

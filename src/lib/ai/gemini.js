@@ -71,8 +71,8 @@ export function createGeminiClient({ apiKey, fetch: fetchImpl = globalThis.fetch
         throw new GeminiError("Gemini did not return a valid input token count");
       return result.totalTokens;
     },
-    async generate(model, contents, schema, maxOutputTokens = 8192) {
-      return call(model, "generateContent", generationRequest(model, contents, schema, maxOutputTokens), 50_000);
+    async generate(model, contents, schema, maxOutputTokens = 8192, timeoutMs = 50_000) {
+      return call(model, "generateContent", generationRequest(model, contents, schema, maxOutputTokens), timeoutMs);
     },
     async image(model, contents) {
       return call(

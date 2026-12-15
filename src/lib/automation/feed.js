@@ -24,13 +24,21 @@ function plain(html, max) {
 }
 
 function imageOf(item) {
-  const media = [
+  const originals = [
     ...list(item["media:content"]),
-    ...list(item["media:thumbnail"]),
     ...list(item["media:group"]?.["media:content"]),
+    ...list(item.enclosure).filter((entry) => String(entry["@type"] ?? "").startsWith("image/")),
   ];
-  const enclosure = list(item.enclosure).find((entry) => String(entry["@type"] ?? "").startsWith("image/"));
-  return media.find((entry) => entry["@url"])?.["@url"] ?? enclosure?.["@url"] ?? null;
+  const largest = (entries) =>
+    entries
+      .filter(
+        (entry) =>
+          entry["@url"] &&
+          (!entry["@medium"] || entry["@medium"] === "image") &&
+          (!entry["@type"] || entry["@type"].startsWith("image/")),
+      )
+      .sort((a, b) => Number(b["@width"] || 0) - Number(a["@width"] || 0))[0]?.["@url"];
+  return largest(originals) ?? largest(list(item["media:thumbnail"])) ?? null;
 }
 
 function linkOf(item) {

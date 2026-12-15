@@ -137,7 +137,7 @@ test("old connectors and invalid tokens fail without creating a real post", asyn
 });
 
 test("the downloadable single-file plugin includes the preview handler", async () => {
-  const source = await connectorSource("https://dash.example");
+  const source = await connectorSource("https://dash.example", Buffer.alloc(32, 1).toString("base64"));
   assert.match(source, /class PN_Article_Preview/);
   assert.doesNotMatch(source, /require_once .*preview\.php|wp_insert_post\(|wp_update_post\(|wp_publish_post\(/);
 });

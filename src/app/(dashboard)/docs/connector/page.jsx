@@ -47,21 +47,30 @@ export default function ConnectorPage() {
         </p>
       </Section>
 
-      <Section title="How it updates itself">
+      <Section title="Managing updates">
         <p>
-          From version 2.0.0 the connector is a normal plugin that checks this dashboard for a new version about twice
-          a day and installs it automatically. Nobody needs to log in to each site. The Plugins screen shows it with{" "}
-          <strong>Auto-updates enabled</strong>.
+          Administrators can open <DocLink href="/connectors">Websites → Connectors</DocLink>. Use{" "}
+          <strong>Check all</strong> to refresh installed versions. Use <strong>Update</strong> for one site or{" "}
+          <strong>Update all</strong> for all connected, unarchived sites. The dashboard checks each installed version
+          again after an update.
         </p>
         <p>
-          To see which version a site runs, open the website&apos;s settings in the dashboard and click{" "}
-          <strong>Test connection</strong>. The Connector card shows the version, and a warning appears when it is
-          older than the dashboard expects.
+          From 2.4.0 the dashboard checks sites every 12 hours and installs newer releases, even on quiet or staging
+          sites with WordPress scheduling disabled. It retries failures after an hour. This runs independently of
+          publishing and does not change articles or themes.
         </p>
-        <Note title="Updates can take a day">
-          WordPress checks for updates when the site gets visitors. A quiet site may take up to a day to update. In a
-          hurry, go to <Path>Dashboard → Updates</Path> in WordPress and click <strong>Check again</strong>.
+        <Note title="Setup needed">
+          Versions 2.0 to 2.3 can still update through WordPress if scheduled tasks run. Otherwise install the current{" "}
+          <a className="underline" href="/api/connector/download" download="publishing-network.zip">connector ZIP</a>{" "}
+          once through your hosting tools or <Path>Plugins → Add New Plugin → Upload Plugin</Path>. Choose{" "}
+          <strong>Replace current with uploaded</strong> and verify the result with <strong>Check</strong>. For version
+          1.x follow the migration steps below.
         </Note>
+        <p>
+          If an update fails, check the site URL, application password, outbound HTTPS access to this dashboard,
+          automatic update settings and direct filesystem access. Managed updates require a regular, active plugin on
+          a single WordPress site.
+        </p>
       </Section>
 
       <Section title="New websites">
@@ -72,7 +81,7 @@ export default function ConnectorPage() {
         </p>
       </Section>
 
-      <Section title="Moving an existing site to version 2.0.0 (once per site)">
+      <Section title="Moving a legacy 1.x site to the regular plugin">
         <p>
           Sites set up before 2.0.0 have the old connector, a single file in <Code>wp-content/mu-plugins</Code> that
           cannot update itself. Test connection warns on these sites until they are moved. Moving takes about two
@@ -101,7 +110,7 @@ export default function ConnectorPage() {
           </Step>
           <Step title="Check it">
             In the dashboard, open the website&apos;s settings and click <strong>Test connection</strong>. The Connector
-            card should show 2.3.0 or newer with no warning.
+            card should show 2.4.0 or newer with no warning.
           </Step>
         </Steps>
         <Note tone="warning" title="Do the two steps together">
@@ -119,11 +128,11 @@ export default function ConnectorPage() {
           </Step>
           <Step title="Test it on a staging site">
             Deploy to staging, then on a test WordPress site use <Path>Dashboard → Updates → Check again</Path> and
-            update. Publish one article and run Test connection.
+            update. Run Test connection and Preview on WordPress.
           </Step>
           <Step title="Deploy to production">
-            Every site picks up the new version within about a day. Raise <Code>REQUIRED_PLUGIN_VERSION</Code> in{" "}
-            <Code>src/lib/wordpress/client.js</Code> only when the dashboard depends on the new version.
+            Before deploying, set <Code>REQUIRED_PLUGIN_VERSION</Code> in{" "}
+            <Code>src/lib/wordpress/client.js</Code> to match the release. Use Websites → Connectors to monitor the rollout.
           </Step>
         </Steps>
         <Note tone="warning" title="A broken release reaches every site">

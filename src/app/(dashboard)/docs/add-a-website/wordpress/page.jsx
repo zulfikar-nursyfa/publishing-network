@@ -75,7 +75,7 @@ export default function WordPressStepPage() {
           </Step>
           <Step title="Check it is active">
             In <Path>Plugins → Installed Plugins</Path>, <strong>Publishing Network Connector</strong> should be listed
-            as active with version 2.3.0 or newer and <strong>Auto-updates enabled</strong>. Do not deactivate it.
+            as active with version 2.4.0 or newer and <strong>Auto-updates enabled</strong>. Do not deactivate it.
           </Step>
         </Steps>
         <Note tone="warning" title="Site set up before version 2.0.0?">

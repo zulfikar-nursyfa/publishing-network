@@ -6,7 +6,7 @@ import { WebsiteLink } from "@/components/website-link";
 import { allRows, readList } from "@/lib/lists";
 import { parseListParams, listHref } from "@/lib/list-params";
 import { websiteList } from "@/lib/list-configs";
-import { Archive, ArrowRight, ExternalLink, Globe, Plus } from "lucide-react";
+import { Archive, ArrowRight, ExternalLink, Globe, Plug, Plus } from "lucide-react";
 import {
   Badge,
   ButtonLink,
@@ -55,10 +55,16 @@ export default async function WebsitesPage({ searchParams }) {
         description={`${result.count ?? 0} ${showArchived ? "archived " : showLinks ? "" : "active "}website${websites?.length === 1 ? "" : "s"} in the network.`}
         actions={
           user.isAdmin ? (
-            <ButtonLink href="/websites/new">
-              <Plus />
-              Add website
-            </ButtonLink>
+            <>
+              <ButtonLink variant="secondary" href="/connectors">
+                <Plug />
+                Connectors
+              </ButtonLink>
+              <ButtonLink href="/websites/new">
+                <Plus />
+                Add website
+              </ButtonLink>
+            </>
           ) : null
         }
       />

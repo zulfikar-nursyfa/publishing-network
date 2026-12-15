@@ -5,7 +5,7 @@
  * Kept free of Next.js and Supabase imports so it can be unit tested with a fake fetch.
  */
 
-export const REQUIRED_PLUGIN_VERSION = "2.3.0";
+export const REQUIRED_PLUGIN_VERSION = "2.4.0";
 
 /**
  * @typedef {{baseUrl: string, username: string, appPassword: string}} WordPressConnection
@@ -97,6 +97,10 @@ export function createWordPressClient(connection, options = {}) {
   }
 
   return {
+    async updateConnector(authorization) {
+      return request("POST", "/publishing-network/v1/connector-update", authorization);
+    },
+
     async getStatus() {
       return request("GET", "/publishing-network/v1/status");
     },
@@ -296,4 +300,14 @@ function networkErrorDetail(error) {
 
 function stripTags(value) {
   return value.replace(/<[^>]*>/g, "");
+}
+
+export function compareVersions(a, b) {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
 }

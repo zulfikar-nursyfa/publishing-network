@@ -4,7 +4,7 @@ import { crc32 } from "node:zlib";
 import { connectorSource, connectorVersion, connectorZip } from "../src/lib/wordpress/connector-package.js";
 
 test("the connector points its updates at this dashboard and reports one version", async () => {
-  const source = await connectorSource("https://dash.example/");
+  const source = await connectorSource("https://dash.example/", Buffer.alloc(32, 1).toString("base64"));
   assert.ok(!source.includes("__PN_DASHBOARD_URL__"));
   assert.match(source, /^ \* Update URI: https:\/\/dash\.example\/api\/connector\/info$/m);
   const version = connectorVersion(source);
@@ -13,7 +13,7 @@ test("the connector points its updates at this dashboard and reports one version
 });
 
 test("the zip holds the plugin inside a publishing-network folder", async () => {
-  const source = await connectorSource("https://dash.example");
+  const source = await connectorSource("https://dash.example", Buffer.alloc(32, 1).toString("base64"));
   const zip = connectorZip(source);
   assert.equal(zip.readUInt32LE(0), 0x04034b50);
   const size = zip.readUInt32LE(22);

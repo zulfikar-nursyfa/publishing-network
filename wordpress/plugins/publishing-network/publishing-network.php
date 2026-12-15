@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Publishing Network Connector
  * Description: Lets the Publishing Network dashboard publish to this site safely. Stores the dashboard's article ID on each post so retries can find an existing post instead of creating a duplicate, and exposes a status endpoint for the "Test connection" button embeds X and Instagram posts pasted on their own line, and reports clicks on phone, email and WhatsApp links to Google Analytics, tells Bing (IndexNow) about new and updated posts, and allows AI search bots in robots.txt.
- * Version: 2.3.0
+ * Version: 2.4.0
  * Requires at least: 5.8
  * Author: Publishing Network
  * Update URI: __PN_DASHBOARD_URL__/api/connector/info
@@ -20,7 +20,7 @@ if ( defined( 'PN_CONNECTOR_VERSION' ) ) {
 	return;
 }
 
-const PN_CONNECTOR_VERSION = '2.3.0';
+const PN_CONNECTOR_VERSION = '2.4.0';
 const PN_POSITION_META = 'pn_featured_position';
 const PN_POSITION_PATTERN = '^([1-9][0-9]*):(100|[1-9]?[0-9]),(100|[1-9]?[0-9])$';
 const PN_ARTICLE_META      = 'pn_article_id';
@@ -358,6 +358,7 @@ add_action(
 						'plugin_version' => PN_CONNECTOR_VERSION,
 						'featured_image_position' => true,
 						'article_preview' => true,
+						'managed_updates' => true,
 						'wp_version'     => get_bloginfo( 'version' ),
 						'site_name'      => get_bloginfo( 'name' ),
 						'site_url'       => home_url(),
@@ -381,3 +382,4 @@ add_action(
 );
 
 require_once __DIR__ . '/preview.php';
+require_once __DIR__ . '/updates.php';

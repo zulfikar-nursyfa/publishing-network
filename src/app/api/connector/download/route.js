@@ -1,9 +1,8 @@
-import { serverEnv } from "@/lib/env";
-import { connectorSource, connectorZip } from "@/lib/wordpress/connector-package";
+import { connectorRelease } from "@/lib/wordpress/connector-release";
 
 // Public: WordPress downloads updates without a dashboard login. The plugin holds no secrets.
 export async function GET() {
-  const zip = connectorZip(await connectorSource(serverEnv().NEXT_PUBLIC_APP_URL));
+  const { zip } = await connectorRelease();
   return new Response(zip, {
     headers: {
       "Content-Type": "application/zip",

@@ -3,7 +3,12 @@ import { decryptSecret } from "@/lib/crypto";
 import { serverEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-import { REQUIRED_PLUGIN_VERSION, WordPressError, createWordPressClient } from "@/lib/wordpress/client";
+import {
+  compareVersions,
+  REQUIRED_PLUGIN_VERSION,
+  WordPressError,
+  createWordPressClient,
+} from "@/lib/wordpress/client";
 
 /** Decrypts a website's WordPress credentials. Server-only; the password never reaches the browser. */
 export async function loadConnection(website) {
@@ -93,14 +98,4 @@ export async function testConnection(website) {
     .eq("id", website.id);
 
   return result;
-}
-
-function compareVersions(a, b) {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (diff !== 0) return diff;
-  }
-  return 0;
 }

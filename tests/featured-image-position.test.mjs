@@ -22,7 +22,7 @@ test("featured positions accept whole percentages, including edges, or a deliber
 });
 
 test("the connector and dashboard agree on attachment-specific positions, replacement and clearing", async () => {
-  const source = await connectorSource("https://dash.example");
+  const source = await connectorSource("https://dash.example", Buffer.alloc(32, 1).toString("base64"));
   assert.equal(connectorVersion(source), REQUIRED_PLUGIN_VERSION);
   const sent = [];
   const wp = createWordPressClient(

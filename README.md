@@ -66,3 +66,9 @@ docs/                     handoff, setup, automation pipeline, WordPress/SiteGro
 6. Prepare a WordPress site with [docs/wordpress-setup.md](docs/wordpress-setup.md), then use **Add website**.
 
 Database setup and updates (applying only the missing migrations) are described in [docs/setup.md](docs/setup.md). Before committing: `npm run format`, `npm run lint`, `npm test`, `npm run build`.
+
+### Connector maintenance
+
+Apply migration 76 before deploying the dashboard. Administrators manage updates in **Websites → Connectors**. The existing Vercel cron secret protects `/api/cron/connectors`. Every five minutes the worker picks up due work in groups of four. Each connected, unarchived website is checked every 12 hours. Failures retry after an hour and interrupted claims expire after six minutes. Pausing article automation does not pause connector maintenance.
+
+Install the production dashboard ZIP once on sites that cannot update themselves to 2.4.0. Keep the native WordPress updater enabled. Managed updates require a regular, active plugin, an editor application password, HTTPS, direct file access and WordPress updates enabled. The connector verifies an expiring, site-specific signature and the SHA-256 digest before installing only its own package. The ZIP pins the public key derived from the dashboard credentials encryption key. Keep that key and the production dashboard URL stable. Changing either may require reinstalling the production ZIP. Keep the plugin header, PHP constant and dashboard required version in sync.

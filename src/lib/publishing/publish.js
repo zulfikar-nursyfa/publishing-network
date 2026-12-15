@@ -1,5 +1,5 @@
 import { imageCredit, inlineImageIds, toWordPressContent } from "@/lib/publishing/content";
-import { REQUIRED_PLUGIN_VERSION, WordPressError } from "@/lib/wordpress/client";
+import { WordPressError } from "@/lib/wordpress/client";
 
 /**
  * @typedef {{id: string, attemptCount: number, maxAttempts: number}} ClaimedPublication
@@ -106,10 +106,7 @@ export async function publishArticle(articleId, actorId, store, wordpressFor, op
       }
       // Older connectors silently ignore unknown post meta. Check before uploading any media.
       if (context.image?.position && !(await wordpress.getStatus()).featured_image_position) {
-        return fail(
-          `Update the WordPress connector to ${REQUIRED_PLUGIN_VERSION} or newer to publish a positioned image.`,
-          false,
-        );
+        return fail(`Update the WordPress connector to 2.2.0 or newer to publish a positioned image.`, false);
       }
       const fields = {
         articleId,

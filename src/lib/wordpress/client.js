@@ -5,7 +5,7 @@
  * Kept free of Next.js and Supabase imports so it can be unit tested with a fake fetch.
  */
 
-export const REQUIRED_PLUGIN_VERSION = "2.2.0";
+export const REQUIRED_PLUGIN_VERSION = "2.3.0";
 
 /**
  * @typedef {{baseUrl: string, username: string, appPassword: string}} WordPressConnection
@@ -99,6 +99,26 @@ export function createWordPressClient(connection, options = {}) {
   return {
     async getStatus() {
       return request("GET", "/publishing-network/v1/status");
+    },
+
+    // Only the dedicated preview endpoint may receive this snapshot. Never fall back to /posts.
+    async preparePreview(snapshot) {
+      let result;
+      try {
+        result = await request("POST", "/publishing-network/v1/preview", snapshot);
+      } catch (error) {
+        if (error instanceof WordPressError && error.options.status === 404)
+          throw new WordPressError("Update the WordPress connector to 2.3.0 or later to preview this article.", {
+            retryable: false,
+          });
+        throw error;
+      }
+      if (typeof result?.token !== "string" || !/^[a-f0-9]{64}$/.test(result.token))
+        throw new WordPressError("WordPress did not return a valid preview. Check the connector version.", {
+          retryable: false,
+        });
+      // Always post the token to the configured site, never a URL supplied in the response.
+      return { url: root + "/?pn_preview=1", token: result.token };
     },
 
     async findPostByArticleId(articleId) {

@@ -27,7 +27,9 @@ function percent(offset, size) {
 export function ImagePosition({ image, errors, readOnly }) {
   const [replacement, setReplacement] = useState(null);
   const [position, setPosition] = useState(() => positionOf(image));
+  const [ratio, setRatio] = useState(16 / 9);
   const point = position ?? center;
+  const style = { objectPosition: `${point.x}% ${point.y}%` };
   const src = replacement ?? image?.previewUrl;
 
   useEffect(
@@ -97,6 +99,7 @@ export function ImagePosition({ image, errors, readOnly }) {
                 src={src}
                 alt={replacement ? "Selected image" : (image?.alt_text ?? "")}
                 draggable={false}
+                onLoad={({ currentTarget }) => setRatio(currentTarget.naturalWidth / currentTarget.naturalHeight)}
                 className={`block max-h-72 max-w-full select-none ${readOnly ? "" : "touch-none cursor-crosshair"}`}
                 onPointerDown={
                   readOnly
@@ -167,22 +170,32 @@ export function ImagePosition({ image, errors, readOnly }) {
               Choose a position between 0% and 100% on both axes.
             </p>
           )}
+          <figure>
+            <figcaption className="mb-1 text-sm font-medium">Vertical crop</figcaption>
+            {/* Always trim the top and bottom, even when the original already matches the wide frame. */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- private signed URL or local file */}
+            <img
+              src={src}
+              alt=""
+              className="w-full rounded-md object-cover"
+              style={{ ...style, aspectRatio: Math.max(3, ratio * 1.5) }}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              This banner shows vertical movement. A frame that already fits the full height can only shift sideways.
+            </p>
+          </figure>
           <div className="grid grid-cols-[16fr_12fr_9fr] gap-2">
             {crops.map(([label, aspectRatio]) => (
               <figure key={label} className="min-w-0">
                 {/* eslint-disable-next-line @next/next/no-img-element -- same local preview in different crops */}
-                <img
-                  src={src}
-                  alt=""
-                  className="w-full rounded-md object-cover"
-                  style={{ aspectRatio, objectPosition: `${point.x}% ${point.y}%` }}
-                />
+                <img src={src} alt="" className="w-full rounded-md object-cover" style={{ ...style, aspectRatio }} />
                 <figcaption className="mt-1 text-xs text-muted-foreground">{label}</figcaption>
               </figure>
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
-            Sample crops only. Your theme sets the frame. Only cropped edges move.
+            Sample crops only. {readOnly ? "Use" : "Save the image, then use"} Preview on WordPress to see your theme’s
+            article layout.
           </p>
         </fieldset>
       )}

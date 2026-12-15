@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/auth";
-import { escapeHtml, inlineImageIds, toWordPressContent } from "@/lib/publishing/content";
-import { ARTICLE_IMAGE_BUCKET } from "@/lib/storage/article-images";
+import { escapeHtml } from "@/lib/publishing/content";
+import { loadPreview } from "@/lib/publishing/preview";
 import { createClient } from "@/lib/supabase/server";
 
 // The body may contain HTML from editors or AI drafts, so the page runs sandboxed with no scripts.
@@ -15,48 +15,14 @@ export async function GET(_request, { params }) {
   const { data: article } = await supabase.from("articles").select("*").eq("id", articleId).maybeSingle();
   if (!article) return new Response("Not found", { status: 404 });
 
-  const placedIds = inlineImageIds(article.body);
-  const [{ data: website }, { data: sources }, { data: image }, { data: category }, { data: placed }] =
-    await Promise.all([
-      supabase
-        .from("websites")
-        .select("name, language, text_direction, timezone")
-        .eq("id", article.website_id)
-        .single(),
-      supabase.from("article_sources").select("url, title, publisher").eq("article_id", articleId).order("accessed_at"),
-      supabase.from("article_images").select("*").eq("article_id", articleId).eq("role", "featured").maybeSingle(),
-      article.category_id
-        ? supabase.from("categories").select("name").eq("id", article.category_id).maybeSingle()
-        : Promise.resolve({ data: null }),
-      placedIds.length
-        ? supabase.from("article_images").select("*").eq("article_id", articleId).in("id", placedIds)
-        : Promise.resolve({ data: [] }),
-    ]);
+  const { data: website } = await supabase
+    .from("websites")
+    .select("name, language, text_direction, timezone")
+    .eq("id", article.website_id)
+    .single();
   if (!website) return new Response("Not found", { status: 404 });
-
-  let imageUrl = image?.url ?? null;
-  if (image?.storage_path) {
-    const { data } = await supabase.storage.from(ARTICLE_IMAGE_BUCKET).createSignedUrl(image.storage_path, 3600);
-    imageUrl = data?.signedUrl ?? imageUrl;
-  }
-  const credit = image ? { sourceKind: image.source_kind, credit: image.credit } : null;
-  const paths = (placed ?? []).map((row) => row.storage_path).filter(Boolean);
-  const { data: signed } = paths.length
-    ? await supabase.storage.from(ARTICLE_IMAGE_BUCKET).createSignedUrls(paths, 3600)
-    : { data: [] };
-  const inlineImages = Object.fromEntries(
-    (placed ?? []).map((row) => [
-      row.id,
-      {
-        src: signed?.find((entry) => entry.path === row.storage_path)?.signedUrl ?? row.url,
-        altText: row.alt_text,
-        caption: row.caption,
-        credit: row.credit,
-        sourceKind: row.source_kind,
-      },
-    ]),
-  );
-  const content = toWordPressContent(article.body, sources ?? [], website.language, credit, inlineImages);
+  const { content, category, image } = await loadPreview(supabase, article, website.language);
+  const imageUrl = image?.src;
   const date = article.published_at
     ? new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: website.timezone }).format(
         new Date(article.published_at),
@@ -81,7 +47,7 @@ img{max-width:100%;height:auto}figure{margin:24px 0}figcaption{font-size:14px}a{
 <div class="meta">${escapeHtml([category?.name, date].filter(Boolean).join(" · "))}</div>
 <h1>${escapeHtml(article.title)}</h1>
 ${article.excerpt ? `<p class="excerpt">${escapeHtml(article.excerpt)}</p>` : ""}
-${imageUrl ? `<figure><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(image.alt_text ?? "")}">${image.caption ? `<figcaption>${escapeHtml(image.caption)}</figcaption>` : ""}</figure>` : ""}
+${imageUrl ? `<figure><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(image.alt ?? "")}">${image.caption ? `<figcaption>${escapeHtml(image.caption)}</figcaption>` : ""}</figure>` : ""}
 ${content}
 </main>
 </body>

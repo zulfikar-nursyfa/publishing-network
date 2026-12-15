@@ -41,6 +41,7 @@ import { formatSourceLines } from "@/lib/validation";
 import { ArticleForm } from "../article-form";
 import { ArticleTraffic } from "./article-traffic";
 import { FeaturedImage } from "./featured-image";
+import { WordPressPreview } from "./wordpress-preview";
 import { WorkflowPanel } from "./workflow-panel";
 
 // Publishing makes several WordPress calls in one request; allow for a slow host.
@@ -216,16 +217,21 @@ export default async function ArticlePage({ params, searchParams }) {
           </span>
         }
         actions={
-          <a
-            href={`/articles/${articleId}/preview`}
-            target="_blank"
-            rel="noreferrer"
-            title="Shows the last saved version"
-            className={buttonClass("secondary")}
-          >
-            <Eye />
-            Preview
-          </a>
+          <>
+            <a
+              href={`/articles/${articleId}/preview`}
+              target="_blank"
+              rel="noreferrer"
+              title="Shows the last saved version"
+              className={buttonClass("secondary")}
+            >
+              <Eye />
+              Preview
+            </a>
+            {website.wp_base_url && !website.archived_at ? (
+              <WordPressPreview articleId={articleId} websiteId={website.id} />
+            ) : null}
+          </>
         }
       />
 

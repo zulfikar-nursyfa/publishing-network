@@ -62,9 +62,15 @@ export default function ReviewingPage() {
           </Step>
           <Step title="Check the featured image crops">
             In <strong>Image position</strong>, drag the point onto the subject or adjust the Horizontal and Vertical sliders.
-            The three sample crops show which edges may be trimmed. Each theme sets its own frame. Choose <strong>Save image</strong> to keep
+            The banner shows how the vertical setting trims the top or bottom. A frame that fits the full height has no room to move vertically. Each theme sets its own frame. Choose <strong>Save image</strong> to keep
             the position with this image. Other options keep their own positions. Replacing the file starts with the theme
             default. To clear a position, choose <strong>Use theme default</strong> and save.
+          </Step>
+          <Step title="Preview on WordPress">
+            Save your text and image first. Select <strong>Preview on WordPress</strong> to open the saved article in
+            the site’s own theme in a new tab. The article keeps its current status. WordPress creates no post or
+            Media Library entry. Close the tab to finish. Click the button again for a fresh preview after edits.
+            The one-time preview expires after five minutes if unopened. Homepage cards and category pages use their own layouts.
           </Step>
           <Step title="Approve or explain a rejection">
             Use <Path>Review and publish → Approve</Path> when it is ready. <strong>Reject</strong> requires a Review

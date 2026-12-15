@@ -9,7 +9,13 @@ const ZIP_ENTRY = "publishing-network/publishing-network.php";
 /** The connector's PHP with this dashboard's address filled in, so installed copies update from here. */
 export async function connectorSource(dashboardUrl) {
   const source = await readFile(path.join(process.cwd(), CONNECTOR_SOURCE), "utf8");
-  return source.replaceAll("__PN_DASHBOARD_URL__", dashboardUrl.replace(/\/+$/, ""));
+  // Keep the single-file package compatible with the connector's existing self-updater.
+  const preview = await readFile(path.join(process.cwd(), path.dirname(CONNECTOR_SOURCE), "preview.php"), "utf8");
+  const include = "require_once __DIR__ . '/preview.php';";
+  if (!source.includes(include)) throw new Error("Connector preview include is missing");
+  return source
+    .replace(include, () => preview.replace(/^<\?php\s*/, ""))
+    .replaceAll("__PN_DASHBOARD_URL__", dashboardUrl.replace(/\/+$/, ""));
 }
 
 export function connectorVersion(source) {

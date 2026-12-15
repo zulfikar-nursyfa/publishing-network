@@ -17,6 +17,7 @@ export default function ConnectorPage() {
           <li>embeds X and Instagram links pasted on their own line;</li>
           <li>reports clicks on phone, email and WhatsApp links to Google Analytics;</li>
           <li>applies saved image positions to WordPress featured images from version 2.2.0.</li>
+          <li>opens the saved article in the active theme with Preview on WordPress from version 2.3.0.</li>
           <li>answers the Test connection button.</li>
         </List>
       </Section>
@@ -30,6 +31,19 @@ export default function ConnectorPage() {
         <p>
           For custom cards, use <Code>get_the_post_thumbnail()</Code> and <Code>object-fit: cover</Code>. Background images
           and direct attachment URLs bypass the featured image hooks. Check homepage and category cards on mobile and desktop.
+        </p>
+      </Section>
+
+      <Section title="Preview on WordPress">
+        <p>
+          The dashboard sends a saved snapshot to the connected site. The connector uses temporary image links
+          to render the single article template. It discards the snapshot on first use and rejects unopened
+          previews after five minutes. No draft, post or media file is added to WordPress.
+        </p>
+        <p>
+          If a preview fails, check that the browser allows pop-ups for the dashboard, then use
+          <strong> Test connection</strong> to confirm version 2.3.0 or later. Preview requires permission to edit posts.
+          Scripts, shortcodes and dynamic blocks are restricted in previews.
         </p>
       </Section>
 
@@ -87,7 +101,7 @@ export default function ConnectorPage() {
           </Step>
           <Step title="Check it">
             In the dashboard, open the website&apos;s settings and click <strong>Test connection</strong>. The Connector
-            card should show 2.2.0 or newer with no warning.
+            card should show 2.3.0 or newer with no warning.
           </Step>
         </Steps>
         <Note tone="warning" title="Do the two steps together">

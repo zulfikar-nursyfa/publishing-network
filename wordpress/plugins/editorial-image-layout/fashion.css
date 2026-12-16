@@ -1,0 +1,18 @@
+.single-post .wp-block-post-featured-image img.wp-post-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: min(78svh, 840px);
+  margin-inline: auto;
+  object-fit: contain;
+}
+.ed-story-link .ed-media img.wp-post-image {
+  object-fit: contain;
+  animation: none;
+  transform: none;
+}
+/* Keep the title overlay legible when the photograph leaves space in its frame. */
+.ed-front .ed-feature .ed-media:has(img.wp-post-image) {
+  background: #462d39;
+}

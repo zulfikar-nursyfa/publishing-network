@@ -191,7 +191,15 @@ function expandedAcronyms(text, sources) {
   );
   return (text.match(CAPITALISED_RUN) ?? []).flatMap((run) => {
     const capitalised = run.match(/\p{Lu}[\p{L}\p{N}]*/gu);
-    return acronyms.has(normalise(capitalised.map((word) => word[0]).join(""))) ? capitalised.map(normalise) : [];
+    // Include common lower-case connectors when they form part of an official initialism (e.g. NIH, NIAID).
+    const initials = run
+      .split(/\s+/)
+      .filter((word) => word !== "&")
+      .map((word) => word[0])
+      .join("");
+    return acronyms.has(normalise(capitalised.map((word) => word[0]).join(""))) || acronyms.has(normalise(initials))
+      ? capitalised.map(normalise)
+      : [];
   });
 }
 
@@ -265,18 +273,18 @@ export function relativeDates(article) {
 }
 
 const AR_MONTHS = [
-  "يناير",
-  "فبراير",
-  "مارس",
-  "أبريل|إبريل",
-  "مايو",
-  "يونيو",
-  "يوليو",
-  "أغسطس",
-  "سبتمبر",
-  "أكتوبر",
-  "نوفمبر",
-  "ديسمبر",
+  "يناير|كانون الثاني",
+  "فبراير|شباط",
+  "مارس|آذار|اذار",
+  "أبريل|إبريل|ابريل|نيسان",
+  "مايو|أيار|ايار",
+  "يونيو|حزيران",
+  "يوليو|تموز",
+  "أغسطس|اغسطس|آب",
+  "سبتمبر|أيلول|ايلول",
+  "أكتوبر|اكتوبر|تشرين الأول|تشرين الاول",
+  "نوفمبر|تشرين الثاني",
+  "ديسمبر|كانون الأول|كانون الاول",
 ];
 const AR_WEEKDAYS = ["الأحد", "الاثنين|الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const indexIn = (names, value) => names.findIndex((name) => name.split("|").includes(value));
@@ -513,7 +521,7 @@ const ACTIONS = [
 const FIRST_OF =
   /\bopening (?=(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) )?(?:cycle|round|edition|season|session|phase|stage|batch|cohort|day|week|month|quarter|year|remarks|speech|address|keynote)s?\b)/giu;
 const OTHER_SENSES =
-  /\b(?:opening (?=settings\b|at \p{Sc})|signs (?=of\b)|complete (?=waiver\b)|completed (?=months\b)|established (?=support networks?\b))|\b(?:does|did) not establish\b/giu;
+  /\b(?:opening (?=settings\b|at \p{Sc})|signs? (?=of\b)|complete (?=(?:blood count|history|record|list|picture|data)\b)|secure (?=(?:website|portal|environment|connection)\b)|established (?=(?:risk factors?|guidelines|evidence)\b)|complete (?=waiver\b)|completed (?=months\b)|established (?=support networks?\b))|\b(?:does|did) not establish\b/giu;
 
 /** "Signed", "launched", "attended", "toured": outcomes, roles and presence no source states. */
 export function addedActions(article, evidence) {
@@ -547,7 +555,7 @@ const DATES = [
   { pattern: new RegExp(`${DATE_START}${DAYS}\\s+(?:of\\s+)?${MONTH}`, "giu"), groups: [1, 2, 3] },
   { pattern: new RegExp(`(?<!\\p{L})${MONTH}\\s+${DAYS}(?!\\d)`, "giu"), groups: [2, 3, 1] },
   {
-    pattern: new RegExp(`${DATE_START}${DAYS}\\s+(${AR_MONTHS.join("|")})(?!\\p{L})`, "gu"),
+    pattern: new RegExp(`${DATE_START}${DAYS}\\s+(?:من\\s+)?(${AR_MONTHS.join("|")})(?!\\p{L})`, "gu"),
     groups: [1, 2, 3],
     names: AR_MONTHS,
   },

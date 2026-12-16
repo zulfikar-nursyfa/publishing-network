@@ -9,6 +9,7 @@ import {
   verificationSchema,
 } from "../draft-checks";
 import { collectEvidence, pageKey } from "../evidence";
+import { outletCount } from "../publishers";
 import { loginPage } from "../page-text";
 import { TEXT_WARNINGS, textWarnings } from "../text-checks";
 import { checkedArticle } from "../warning-feedback";
@@ -33,6 +34,7 @@ const REPLACED = [
   "Unsupported claim: ",
   "Not checked by AI verification: ",
   "Re-check ",
+  "Shorten the headline",
   COPIED_WARNING,
   ...TEXT_WARNINGS,
 ];
@@ -44,9 +46,7 @@ const SINGLE_SOURCE = [
   "No official source and only one outlet supports the story",
 ];
 
-/** Distinct sites among the pages a re-check read. */
-export const outletCount = (pages) =>
-  new Set(pages.map((page) => new URL(page.url).hostname.replace(/^www\./, ""))).size;
+export { outletCount } from "../publishers";
 
 /** Warnings after a re-check: the old verification results give way to the new ones; fixed problems go. */
 export function recheckedWarnings(previous, fresh, { hasCategory, hasImage, outlets = 0 }) {
@@ -172,6 +172,9 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
     state.warnings,
     [
       ...(state.recheck_skipped ?? []),
+      ...(networkKindFor(context.website) === "health" && outletCount(state.recheck_evidence) < 2
+        ? [SINGLE_SOURCE[0]]
+        : []),
       ...(copied.length ? [copiedWarning(copied)] : []),
       ...checkVerification(state.verification, [], state.recheck_evidence, sentences),
       ...textWarnings(article, state.recheck_evidence, {
@@ -200,10 +203,13 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
 /** A source or AI image (see pickImage) for an article that still has none; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const state = structuredClone(job.state);
-  delete state.image_fallback;
   const article = await loadArticle(db, job);
-  if (article.hasImage || !EDITABLE.includes(article.status)) return { state, next: null };
-  const { warnings, fallback } = await pickImage(
+  if (article.hasImage || !EDITABLE.includes(article.status)) {
+    delete state.image_fallback;
+    delete state.pending_illustration;
+    return { state, next: null };
+  }
+  const { warnings, fallback, pending } = await pickImage(
     { ...context, db, job, worker, article, draft: article, pages: state.checked_evidence, assertControls },
     async (image) => {
       const { error } = await db
@@ -213,6 +219,9 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
       return image;
     },
   );
+  if (pending) return { state: { ...state, pending_illustration: pending }, next: "reillustrate" };
+  delete state.image_fallback;
+  delete state.pending_illustration;
   if (fallback) return { state: { ...state, image_fallback: fallback }, next: "reillustrate" };
   const others = (state.warnings ?? []).filter((existing) => !IMAGE_WARNING.test(existing));
   state.warnings = [...others, ...warnings];

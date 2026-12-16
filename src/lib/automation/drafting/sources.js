@@ -13,6 +13,7 @@ const sourceNumbers = z.array(sourceNumber).min(1).max(4);
 const claimShape = researchSchema.shape.claims.element.shape;
 
 export const researchOutputSchema = researchSchema.omit({ claims: true, primary_source_url: true }).extend({
+  duplicate_of: z.int().min(0).max(30).default(0),
   claims: z
     .array(
       z.object({

@@ -5,7 +5,7 @@ import { ImageFileError } from "./image-file";
 export const ARTICLE_IMAGE_BUCKET = "article-images";
 export const FEATURED_IMAGE_REUSED = "PN001";
 export const FEATURED_IMAGE_REUSED_MESSAGE =
-  "This featured image is already used on another website. Choose a different image.";
+  "This featured image is already used on another article. Choose a different image.";
 
 export async function featuredImageUsedElsewhere(db, websiteId, identity) {
   const { data, error } = await db.rpc("featured_image_used_elsewhere", { target_website: websiteId, identity });
@@ -18,10 +18,24 @@ export async function featuredImageUsedElsewhere(db, websiteId, identity) {
 }
 
 /** The draft worker can choose another image before uploading an already used file. */
-export async function uploadUnusedFeaturedImage(db, article, image) {
+export async function fileAlreadyFeatured(db, article, image) {
   const checksum = createHash("md5").update(image.bytes).digest("hex");
-  if (await featuredImageUsedElsewhere(db, article.website_id, `file:${checksum}`))
-    throw new ImageFileError(FEATURED_IMAGE_REUSED_MESSAGE);
+  const identity = `file:${checksum}`;
+  if (await featuredImageUsedElsewhere(db, article.website_id, identity)) return true;
+  const { data, error } = await db
+    .from("article_images")
+    .select("id")
+    .eq("website_id", article.website_id)
+    .eq("role", "featured")
+    .eq("image_identity", identity)
+    .neq("article_id", article.id)
+    .limit(1);
+  if (error) throw new ImageFileError("Could not verify image uniqueness on this website");
+  return data.length > 0;
+}
+
+export async function uploadUnusedFeaturedImage(db, article, image) {
+  if (await fileAlreadyFeatured(db, article, image)) throw new ImageFileError(FEATURED_IMAGE_REUSED_MESSAGE);
   return uploadArticleImage(db, article, image);
 }
 

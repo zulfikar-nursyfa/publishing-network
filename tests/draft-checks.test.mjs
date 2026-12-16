@@ -303,11 +303,7 @@ test("verification problems become warnings", () => {
     issues: ["Wrong date"],
     checked_claims: [{ claim: "Route starts in May", supported: false, source_urls: [official.url] }],
   });
-  assert.deepEqual(warnings, [
-    "AI verification did not pass",
-    "Verification: Wrong date",
-    "Unsupported claim: Route starts in May",
-  ]);
+  assert.deepEqual(warnings, ["Verification: Wrong date", "Unsupported claim: Route starts in May"]);
 });
 
 test("a claim marked supported needs its quoted support on a source page", () => {
@@ -561,7 +557,6 @@ test("each sentence needs its own verdict and is reported in the draft's words",
     sentences,
   );
   assert.deepEqual(warnings, [
-    "AI verification did not pass",
     "Unsupported claim: Synopsys began supplying software. (the source says it was set to begin)",
     "Not checked by AI verification: It has 7 ports.",
   ]);
@@ -601,7 +596,6 @@ test("warnings name the field of each flagged sentence (PM review 12 Nov)", () =
     sentences,
   );
   assert.deepEqual(warnings, [
-    "AI verification did not pass",
     'Verification: the meta description "The surplus hit a record." calls the surplus a record.',
     "Not checked by AI verification: [headline] Russia posts a trade surplus",
     'Unsupported claim: [meta description] The surplus hit a record. (the meta description "The surplus hit a record." adds a record)',

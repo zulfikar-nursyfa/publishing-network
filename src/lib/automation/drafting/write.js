@@ -12,7 +12,7 @@ import {
 } from "../draft-checks";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
-import { sameStory } from "../titles";
+import { checkExistingCoverage } from "./coverage";
 import { draftPrompt, researchPrompt, verifyPrompt } from "./prompts";
 import {
   draftOutputSchema,
@@ -65,18 +65,27 @@ export function promptData(context, evidence, { verifying = false } = {}) {
 
 /** Claims, quotes and the primary source, checked against the collected pages. Returns warnings. */
 export async function researchStep(db, job, worker, { state, data, context, model, assertControls }) {
-  const output = await generateForJob(db, job, worker, {
+  const coverage = await checkExistingCoverage(db, job.website_id, context.story);
+  const { duplicate_of, ...output } = await generateForJob(db, job, worker, {
     model,
     operation: "research",
     schema: researchOutputSchema,
     assertControls,
-    prompt: researchPrompt(data, nicheGuideFor(context.website), networkRulesFor(context.website)),
+    prompt: researchPrompt(data, nicheGuideFor(context.website), networkRulesFor(context.website), coverage),
   });
+  if (coverage[duplicate_of - 1])
+    throw new PermanentJob(`This event already has an article: ${coverage[duplicate_of - 1]}`);
   // Give the existing second-source search its chance before enforcing corroboration failures.
   const strict = (context.strictChecks ?? []).filter(
     (key) => state.corroboration_searched || !["sensitive_second_source", "single_unofficial_source"].includes(key),
   );
-  const checked = checkResearch(researchWithUrls(output, state.evidence ?? []), state.evidence ?? [], strict);
+  const research = researchWithUrls(output, state.evidence ?? []);
+  const health = networkKindFor(context.website) === "health";
+  if (health) {
+    research.sensitive = true;
+    if (state.corroboration_searched) strict.push("sensitive_second_source");
+  }
+  const checked = checkResearch(research, state.evidence ?? [], strict, { verifyEachSource: health });
   state.research = checked.research;
   return checked.warnings;
 }
@@ -98,7 +107,7 @@ export function noteRedraft(state, error) {
   else state.copied_phrases = [...(state.copied_phrases ?? []), error.phrase];
 }
 
-/** The article itself, then a duplicate check against this website's automated articles. Returns warnings. */
+/** The article itself, then a duplicate check against all articles on this website. Returns warnings. */
 export async function draftStep(db, job, worker, { state, data, context, model, assertControls }) {
   const evidence = state.evidence ?? [];
   const generated = await generateForJob(db, job, worker, {
@@ -126,17 +135,7 @@ export async function draftStep(db, job, worker, { state, data, context, model, 
   );
   state.draft = checked.draft;
 
-  const { data: articles, error } = await db
-    .from("articles")
-    .select("id, title, story_fingerprint")
-    .eq("website_id", job.website_id)
-    .eq("origin", "automated")
-    .order("created_at", { ascending: false })
-    .limit(500);
-  if (error) throw new Error("Could not check for duplicate articles");
-
-  const duplicate = articles.some((article) => sameStory(context.story, article) || sameStory(state.draft, article));
-  if (duplicate) throw new PermanentJob("This story or headline already has an article");
+  await checkExistingCoverage(db, job.website_id, context.story, state.draft);
   delete state.copied_phrases;
   delete state.short_draft_words;
   return checked.warnings;
@@ -155,6 +154,10 @@ export async function verifyStep(db, job, worker, { state, data, context, model,
   const warnings = checkVerification(state.verification, context.strictChecks, state.evidence ?? [], sentences);
   state.draft.sensitive ||= state.verification.sensitive || warnings.length > 0;
   const cited = new Set([...state.draft.source_urls, ...quotedPages(state.verification, state.evidence ?? [])]);
+  if (networkKindFor(context.website) === "health") {
+    state.draft.sensitive = true;
+    for (const claim of state.research.claims) for (const url of claim.source_urls) cited.add(url);
+  }
   state.sources = (state.evidence ?? [])
     .filter((page) => cited.has(page.url))
     .map(({ url, title, publisher, primary }) => ({

@@ -1,3 +1,4 @@
+import { registryId, readTrial } from "./clinical-trials";
 import { allowedByRobots } from "./robots";
 import { publishedAt } from "./page-date";
 import { botCheckReason, loginPage, pageImage, paywallBlockReason, plainEvidence } from "./page-text";
@@ -104,6 +105,8 @@ export async function collectEvidence(
       if (isExcludedPublisher(url, excludedHosts)) {
         throw new ExcludedPublisher(`Publisher already tried: ${hostOf(url)}`);
       }
+      const trial = registryId(url);
+      if (trial) return await readTrial(trial, requestImpl, robots, deadline);
       if (url.hostname !== SEARCH_REDIRECT_HOST && !(await allowedByRobots(url, requestImpl, robots))) {
         throw new EvidenceError(`${url.hostname} does not allow automated reading of this page (robots.txt)`);
       }

@@ -109,7 +109,12 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
     const page = result.value;
     if (pages.some((existing) => pageKey(existing.url) === pageKey(page.url))) return;
     // Teaser lists, not the story: drafts were written from them (PM review 30 Nov: Big Ticket, Surfshark).
-    if (!page.published_at && isSectionPage(page.url)) {
+    const path = new URL(page.url).pathname;
+    if (
+      (!page.published_at && isSectionPage(page.url)) ||
+      /^\/(?:[a-z]{2}\/)?(?:archives?|category|tags?|search|page)(?:\/|$)/i.test(path) ||
+      path === "/"
+    ) {
       skipped.push({ url: page.url, reason: "A home or section page, not an article" });
       return;
     }

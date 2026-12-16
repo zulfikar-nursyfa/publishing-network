@@ -133,7 +133,13 @@ async function runStep(db, job, worker) {
   else if (!redraft) state.warnings = [...new Set([...(state.warnings ?? []), ...warnings])];
 
   await loadJobContext(db, job, worker);
-  const step = redraft ? "draft" : corroborate ? "collect" : state.image_fallback ? "illustrate" : writing.next;
+  const step = redraft
+    ? "draft"
+    : corroborate
+      ? "collect"
+      : state.image_fallback || state.pending_illustration
+        ? "illustrate"
+        : writing.next;
   return advance(db, job, worker, { state, step, ...queuedNow() });
 }
 

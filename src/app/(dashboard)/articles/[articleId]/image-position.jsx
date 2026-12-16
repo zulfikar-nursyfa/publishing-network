@@ -71,7 +71,7 @@ export function ImagePosition({ image, errors, readOnly }) {
             label={image ? "Replace image" : "Image"}
             htmlFor="image-file"
             error={errors.file}
-            hint="PNG, JPEG or WebP, at most 3 MB."
+            hint="PNG, JPEG or WebP, at least 1200 × 675 pixels and at most 3 MB."
           >
             <input
               id="image-file"

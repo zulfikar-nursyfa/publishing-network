@@ -1,0 +1,13 @@
+.atlas-card .atlas-thumb img.wp-post-image {
+  object-fit: contain !important; /* Core writes cover inline. */
+  height: 100%;
+  width: 100%;
+  transform: none;
+}
+.atlas-reading .atlas-featured-image img.wp-post-image {
+  display: block;
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: auto;
+  margin-inline: auto;
+}

@@ -1,0 +1,24 @@
+@media (min-width: 1200px) {
+  .wrap {
+    width: min(1440px, 100% - 64px);
+  }
+  .nav .menu a {
+    font-size: clamp(1rem, 1.08vw, 1.125rem);
+  }
+  .story--lead .headline {
+    font-size: clamp(2rem, 2.55vw, 2.625rem);
+  }
+  .story--card .headline,
+  .story--list .headline {
+    font-size: clamp(1.25rem, 1.53vw, 1.5rem);
+  }
+  .story--mini .headline {
+    font-size: clamp(1.0625rem, 1.24vw, 1.25rem);
+  }
+  .story .dek {
+    font-size: clamp(1rem, 1.17vw, 1.1875rem);
+  }
+  .story--lead .dek {
+    font-size: clamp(1.125rem, 1.3vw, 1.375rem);
+  }
+}

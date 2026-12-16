@@ -10,6 +10,12 @@ Internal dashboard for running a network of WordPress news sites (English and Ar
 | Scheduling | Vercel Cron calling protected `/api/cron/*` routes |
 | AI generation | Gemini API with resumable draft jobs, usage estimates and budget reservations |
 
+## Editorial quality rollout
+
+Apply migration 77 after 76 before deploying the dashboard. It extends the featured image lock to articles on the same site and checks existing reuse on approval. It leaves existing articles and media intact. New uploads require 1200 × 675 pixels or larger. Automatic illustrations incur a visual screening call before attachment. Health Network research requires quote-backed evidence from two independent publishers after one additional search and goes to human review.
+
+Install `wordpress/plugins/editorial-image-layout` separately on the affected WordPress sites. The plugin selects styles by theme and, for the shared business theme, by hostname. Clear site caches and check homepage cards and article pages at mobile, tablet and desktop sizes. Deactivate the plugin to restore theme defaults. It never rewrites posts or media.
+
 ## What exists today
 
 - **Login and permissions:** invitation-only Supabase Auth with super administrators (who alone change roles and remove users), administrators and editors; editors only see their assigned websites. Enforced in server code *and* in row level security.

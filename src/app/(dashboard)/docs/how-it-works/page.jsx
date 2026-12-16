@@ -56,8 +56,8 @@ export default function HowItWorksPage() {
             <strong>verify</strong>: check the article against the collected pages.
           </li>
           <li>
-            <strong>illustrate</strong> checks source images of at least 800 × 450 pixels for relevance in one AI
-            call. If none fits, the job tries to generate an illustration in a separate call.
+            <strong>illustrate</strong> checks unused landscape images of at least 1200 × 675 pixels for relevance.
+            If none fits, the job tries to generate an illustration and screens it in a separate call before attaching it.
           </li>
           <li>
             <strong>create article</strong>: save the article, its sources, images and reviewer warnings.

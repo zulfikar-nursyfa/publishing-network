@@ -1,0 +1,36 @@
+.ed-story-link .ed-media img.wp-post-image {
+  object-fit: contain;
+  transform: none;
+  animation: none;
+}
+.ed-story--lead .ed-media:has(img) {
+  align-self: center;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 1.8;
+}
+.ed-archive .ed-story--card .ed-media:has(img) {
+  aspect-ratio: 1.55;
+}
+.ed-article .wp-block-post-featured-image img {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+}
+.ed-front .ed-story--lead .ed-story-link:has(img.wp-post-image) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+}
+.ed-front .ed-story--lead .ed-story-link h2 {
+  font-size: clamp(1.6rem, 2.5vw, 2.4rem);
+}
+.ed-front .ed-story--companion .ed-story-link:has(img.wp-post-image) {
+  grid-template-columns: minmax(0, 1fr) 40%;
+}
+.ed-front .ed-story--companion .ed-media:has(img) {
+  aspect-ratio: 1.55;
+  width: 100%;
+  align-self: center;
+  min-height: 0;
+}

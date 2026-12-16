@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { outletCount } from "./publishers";
 import { latinDigits } from "./numbers";
 import { datedOnPublication, datesIn, publishedKey, textWarnings, words } from "./text-checks";
 
@@ -114,9 +115,6 @@ function sourceShingles(tokens, length) {
 }
 const sourceTokens = (text) => text.normalize("NFKC").match(/[\p{L}\p{N}]+/gu) ?? [];
 
-const hostOf = (url) => new URL(url).hostname.replace(/^www\./, "");
-const domainCount = (urls) => new Set(urls.map(hostOf)).size;
-
 function warnOrBlock(warnings, strictChecks) {
   return (key, message) => {
     if (strictChecks.includes(key)) throw new DraftCheckError(message);
@@ -139,7 +137,8 @@ function primaryUrls(research, evidence) {
  * consequential stories always need two independent sites, even with an official source.
  */
 export function corroboration(research, evidence) {
-  const outlets = domainCount(research.claims.flatMap((claim) => claim.source_urls));
+  const cited = new Set(research.claims.flatMap((claim) => claim.source_urls));
+  const outlets = outletCount(evidence.filter((page) => cited.has(page.url)));
   const official = primaryUrls(research, evidence).size > 0;
   const required = research.sensitive || research.needs_corroboration;
   return { required, official, outlets, met: outlets >= 2 || (official && !required) };
@@ -156,17 +155,22 @@ function quoteFound(quote, text) {
 }
 
 /** Empty strict checks preserve reviewer warnings. Core originality and validity checks always block. */
-export function checkResearch(research, evidence, strictChecks = []) {
+export function checkResearch(research, evidence, strictChecks = [], { verifyEachSource = false } = {}) {
   const byUrl = new Map(evidence.map((page) => [page.url, page]));
   const warnings = [];
   const warn = warnOrBlock(warnings, strictChecks);
   const claims = research.claims
-    .map((claim) => ({ ...claim, source_urls: claim.source_urls.filter((url) => byUrl.has(url)) }))
-    .filter(
-      (claim) =>
-        claim.source_urls.length &&
-        claim.evidence.some((ref) => byUrl.has(ref.url) && quoteFound(ref.quote, byUrl.get(ref.url).text)),
-    );
+    .map((claim) => {
+      const evidence = claim.evidence.filter(
+        (ref) =>
+          claim.source_urls.includes(ref.url) && byUrl.has(ref.url) && quoteFound(ref.quote, byUrl.get(ref.url).text),
+      );
+      const source_urls = claim.source_urls.filter(
+        (url) => byUrl.has(url) && (!verifyEachSource || evidence.some((ref) => ref.url === url)),
+      );
+      return { ...claim, source_urls, evidence };
+    })
+    .filter((claim) => claim.evidence.length && claim.source_urls.length);
   if (!claims.length) throw new DraftCheckError("None of the researched facts could be matched to the collected pages");
   if (claims.length < research.claims.length)
     warn(
@@ -245,6 +249,15 @@ export function checkDraft(
 ) {
   if (/<\/?[A-Za-z][^>]*>|https?:\/\/|javascript:/i.test(draft.body))
     throw new DraftCheckError("Draft body must be plain text; sources are attached separately");
+  // Remove only a standalone first line that reproduces a known headline.
+  const [lead, ...rest] = draft.body.trim().split(/\n+/);
+  const headline = words(lead).join(" ");
+  if (
+    rest.length &&
+    headline &&
+    [draft.title, ...evidence.map((page) => page.title)].some((title) => title && words(title).join(" ") === headline)
+  )
+    draft = { ...draft, body: draft.body.trim().slice(lead.length).trimStart() };
   const count = words(draft.body).length;
   if (count < (language === "ar" ? 130 : 180)) throw new ShortDraftError(count);
   const letters = draft.body.match(/\p{L}/gu) ?? [];
@@ -264,6 +277,8 @@ export function checkDraft(
     throw new DraftCheckError("Draft is too similar to the collected source text");
 
   const warnings = copied.length ? [copiedWarning(copied)] : [];
+  if (draft.title.length > 115 || words(draft.title).length > 18)
+    warnings.push("Shorten the headline while retaining the study population and scope");
   const warn = warnOrBlock(warnings, strictChecks);
   const collected = new Set(evidence.map((page) => page.url));
   const researched = [...new Set(research.claims.flatMap((claim) => claim.source_urls))];
@@ -272,6 +287,16 @@ export function checkDraft(
     warn("uncollected_citations", "The draft cited pages that were not collected; they were removed");
   if (!sourceUrls.length) sourceUrls = researched.slice(0, 4);
   const primary = primaryUrls(research, evidence);
+  if (kind === "health") {
+    // Preserve supporting citations when the writer omits one. Only use pages backed by checked research.
+    const candidates = [
+      ...new Set([...primary, ...sourceUrls.filter((url) => researched.includes(url)), ...researched]),
+    ];
+    const publishers = (urls) => outletCount(evidence.filter((page) => urls.includes(page.url)));
+    const second = candidates.find((url) => publishers([candidates[0], url]) >= 2);
+    if (!second) throw new DraftCheckError("Health drafts need a second independent source");
+    sourceUrls = [...new Set([candidates[0], second, ...candidates])].slice(0, 4);
+  }
   if (primary.size && !sourceUrls.some((url) => primary.has(url)))
     warn("official_source_not_cited", "The draft does not cite the official source");
   if (research.claims.some((claim) => !claim.source_urls.some((url) => sourceUrls.includes(url))))
@@ -294,7 +319,7 @@ export function checkDraft(
 
 // Not after an abbreviation ("Dr. Herrmann") or before a lowercase word ("U.S. officials").
 const SENTENCE_END =
-  /(?<!\b(?:Dr|Mr|Mrs|Ms|St|No|Co|Inc|Ltd|Jr|Sr|vs|e\.g|i\.e)\.)(?<!\b(?:\p{Lu}\.){2,})(?<!\b\p{Lu}\p{Ll}+ \p{Lu}\.)(?<=[.!?؟])\s+(?!\p{Ll})/u;
+  /(?<!\b(?:Dr|Prof|Assoc|Mr|Mrs|Ms|St|No|Co|Inc|Ltd|Jr|Sr|vs|e\.g|i\.e|Ph\.D|[A-Z])\.)(?<!(?<!\p{L})[دأ]\.)(?<!\b(?:\p{Lu}\.){2,})(?<!\b\p{Lu}\p{Ll}+ \p{Lu}\.)(?<=[.!?؟])\s+(?!\p{Ll})/u;
 
 export const FIELD_LABELS = {
   title: "headline",
@@ -487,7 +512,30 @@ export function checkVerification(verification, strictChecks = [], evidence, sen
         );
     }
   }
-  return warnings;
+  return distinctWarnings(warnings);
+}
+
+/** Run after strict checks. Preserve different problems and the original text used for feedback. */
+export function distinctWarnings(warnings) {
+  const details = warnings.filter(
+    (w) =>
+      w.startsWith("Verification: ") ||
+      w.startsWith("Unsupported claim: ") ||
+      w.startsWith("Not checked by AI verification: "),
+  );
+  const unsupported = details.filter((w) => w.startsWith("Unsupported claim: "));
+  return [
+    ...new Set(
+      warnings.filter((w) => {
+        if (w === VERIFICATION_FAILED) return !details.length;
+        if (!w.startsWith("Verification: ")) return true;
+        const issue = w.slice("Verification: ".length).trim();
+        return !unsupported.some(
+          (detail) => detail.endsWith("(" + issue + ")") || detail === "Unsupported claim: " + issue,
+        );
+      }),
+    ),
+  ];
 }
 
 /** Google's response schema uses a subset; all tighter constraints are also checked by Zod. */

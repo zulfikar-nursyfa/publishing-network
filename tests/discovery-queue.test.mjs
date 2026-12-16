@@ -239,3 +239,20 @@ test("a failed screening call selects nothing rather than unscreened stories", a
   assert.equal(db.tables.story_candidates[0].status, "new");
   assert.equal(db.rpcCalls.length, 0);
 });
+
+test("a rewritten story identified in screening never reaches drafting, and history stays site scoped", async () => {
+  const db = fixture(true);
+  const earlier = "من تشملهم توصيات اللقاحات التنفسية الأمريكية لموسم 2026-2027؟";
+  db.tables.articles.push(
+    { website_id: "one", title: earlier, status: "published" },
+    { website_id: "two", title: "Private other site", status: "published" },
+  );
+  db.tables.story_candidates[0].title =
+    "إرشادات لقاحات الفيروسات التنفسية لموسم 2026-2027 وفق الكلية الأمريكية للأطباء";
+  const screen = async (_db, _website, _network, stories, history) => {
+    assert.deepEqual(history, [earlier]);
+    return new Map([[stories[0].id, { fits: true, duplicate: true, reason: "Same seasonal guidance" }]]);
+  };
+  assert.equal(await queueSelectedStories(db, { screen }), 0);
+  assert.equal(db.tables.story_candidates[0].skip_reason, "Already covered: Same seasonal guidance");
+});

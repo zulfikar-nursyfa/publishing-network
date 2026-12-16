@@ -11,7 +11,7 @@ export default function CostsGuidePage() {
     >
       <Section title="Where the estimates come from">
         <p>
-          Each AI call records the model and task. Screening includes story selection and source image checks. The dashboard applies
+          Each AI call records the model and task. Screening includes story selection, source image checks and checks of generated illustrations. The dashboard applies
           the model prices saved in Network settings to the amount used, including search and AI images.
         </p>
         <p>

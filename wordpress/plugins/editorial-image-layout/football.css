@@ -1,0 +1,9 @@
+/* Allow full-size assets to fill the article column. Keep low-resolution originals sharp. */
+.single-post :is(.wp-block-post-featured-image, .article-figure) img.wp-post-image {
+  display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  margin-inline: auto;
+  object-fit: contain;
+}

@@ -88,9 +88,10 @@ const context = {
 test("check pixels, skip broken images and choose by visual relevance in a single call", async () => {
   const choices = ["small", "missing", "bus", "classroom"].map((url) => ({ url }));
   const selected = await selectSourceImage(context, choices, {
+    used: async () => false,
     download: async (url) => {
       if (url === "missing") throw new Error("403");
-      return url === "small" ? photo(140, 93) : photo(1200, 630);
+      return url === "small" ? photo(140, 93) : photo(url === "bus" ? 1250 : 1200, 675);
     },
     generate: async (_db, _job, _worker, options) => {
       assert.equal(options.previews.length, 2);
@@ -108,10 +109,14 @@ test("a thumbnail alone costs no screening call and a model can reject all sourc
   const choices = [{ url: "generic" }];
   await assert.rejects(
     selectSourceImage(context, choices, { download: () => photo(150, 150), generate: assert.fail }),
-    /800×450/,
+    /1200×675/,
   );
   await assert.rejects(
-    selectSourceImage(context, choices, { download: () => photo(800, 450), generate: async () => ({ choice: 0 }) }),
+    selectSourceImage(context, choices, {
+      used: async () => false,
+      download: () => photo(1200, 675),
+      generate: async () => ({ choice: 0 }),
+    }),
     /No source image clearly/,
   );
 });
@@ -152,7 +157,61 @@ test("a rejected photo schedules one illustration on a fresh lease without re-sc
   assert.deepEqual(calls, ["screen"]);
   const next = { ...options, job: { state: { image_fallback: fallback } } };
   const result = await pickImage(next, undefined, providers);
-  assert.equal(result.image.source_kind, "ai_generated");
+  assert.equal(result.pending.source_kind, "ai_generated");
   assert.deepEqual(calls, ["screen", "illustrate"]);
   assert.equal(result.fallback, undefined);
+});
+
+test("reject tall originals and used photos before ranking remaining alternatives", async () => {
+  const options = [{ url: "portrait" }, { url: "reused" }, { url: "alternative" }];
+  const picked = await selectSourceImage(context, options, {
+    download: (url) => (url === "portrait" ? photo(1350, 2000) : photo(url === "reused" ? 1250 : 1200, 675)),
+    used: async (_, __, file) => (await sharp(file.bytes).metadata()).width === 1250,
+    generate: async (_, __, ___, { previews }) => {
+      assert.equal(previews.length, 1);
+      return { choice: 1 };
+    },
+  });
+  assert.equal(picked.candidate.url, "alternative");
+});
+
+test("a generated illustration must pass visual screening before save, including on recheck", async () => {
+  const pending = { storage_path: "w/a/photo.jpg", source_kind: "ai_generated" };
+  const calls = [];
+  const options = {
+    ...context,
+    article: { website_id: "w", id: "a" },
+    job: { state: { pending_illustration: pending } },
+    db: {
+      rpc: async () => ({ data: false }),
+      storage: {
+        from: () => ({
+          remove: async () => {
+            calls.push("cleanup");
+            return {};
+          },
+        }),
+      },
+    },
+    assertControls: async () => calls.push("controls"),
+  };
+  const deps = {
+    generate: assert.fail,
+    source: assert.fail,
+    download: async () => ({ bytes: await photo(1300, 725) }),
+    screen: async () => null,
+  };
+  const rejected = await pickImage(options, assert.fail, deps);
+  assert.equal(rejected.image, null);
+  assert.match(rejected.warnings[0], /editorial screening/);
+  const passed = await pickImage(
+    options,
+    (image) => {
+      calls.push("save");
+      return image;
+    },
+    { ...deps, screen: async (_, photos) => photos[0] },
+  );
+  assert.equal(passed.image, pending);
+  assert.deepEqual(calls, ["cleanup", "controls", "save"]);
 });

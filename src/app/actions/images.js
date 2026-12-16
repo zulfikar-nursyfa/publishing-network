@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { removeArticleImage, uploadArticleImage } from "@/lib/storage/article-images";
+import { featuredPreview } from "@/lib/storage/featured-quality";
 import { readImageFile } from "@/lib/storage/image-file";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_ARTICLE_IMAGE_BYTES, articleImageSchema, featuredImageSchema, fieldErrorsFrom } from "@/lib/validation";
@@ -47,7 +48,10 @@ export async function saveFeaturedImage(articleId, _prev, formData) {
   try {
     const file = await readImageFile(formData.get("file"), MAX_ARTICLE_IMAGE_BYTES, "Image");
     if (!file && !current) return { error: "Choose an image", fieldErrors: { file: "Required" } };
-    if (file) path = await uploadArticleImage(supabase, article, file);
+    if (file) {
+      await featuredPreview(file.bytes, { automatic: false });
+      path = await uploadArticleImage(supabase, article, file);
+    }
   } catch (error) {
     return { error: error.message, fieldErrors: { file: error.message } };
   }
@@ -57,7 +61,7 @@ export async function saveFeaturedImage(articleId, _prev, formData) {
     path || ["alt_text", "caption", "credit", "source_kind"].some((key) => current?.[key] !== parsed.data[key]);
   const columns = {
     ...parsed.data,
-    ...(path ? { storage_path: path, url: null } : {}),
+    ...(path ? { storage_path: path, url: null, ai_prompt: null, ai_model: null } : {}),
     ...(mediaChanged ? { wp_media_id: null } : {}),
   };
   const query = current

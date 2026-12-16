@@ -1,3 +1,4 @@
+import { distinctWarnings } from "@/lib/automation/draft-checks";
 import { Suspense } from "react";
 import { z } from "zod";
 import { notFound } from "next/navigation";
@@ -158,7 +159,7 @@ export default async function ArticlePage({ params, searchParams }) {
   const editable = ["draft", "in_review", "rejected"].includes(article.status);
   // Only an article that never reached WordPress moves (migration 57); RLS lists the user's websites.
   const movable = editable && !article.wp_post_id && !publication;
-  const warnings = draftJob?.warnings ?? [];
+  const warnings = distinctWarnings(draftJob?.warnings ?? []);
   const [{ data: usage }, { data: signed }, { data: actors }, schedule, { data: moveTargets }, feedback] =
     await Promise.all([
       draftJob ? supabase.rpc("job_usage_summary", { target_job: draftJob.id }) : { data: null },

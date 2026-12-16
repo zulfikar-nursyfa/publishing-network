@@ -17,7 +17,7 @@ const failures = [
   ],
   [
     "Sensitive or consequential story without a second independent source",
-    "Find a second independent website covering the facts. Add its page under Extra supporting URLs, then retry. This stops a job only when the corresponding strict check is on.",
+    "Find a second independent website covering the facts. Add its page under Extra supporting URLs, then retry. This stops Health Network jobs and any other jobs with the corresponding strict check enabled.",
   ],
   [
     "No official source and only one outlet supports the story",

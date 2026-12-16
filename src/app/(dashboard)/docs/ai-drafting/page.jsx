@@ -27,10 +27,11 @@ export default function DraftingRulesPage() {
         </List>
         <p>
           If support is insufficient, the job makes one extra search for other outlets and researches again. If it is
-          still short, it produces a reviewer warning or stops when the matching strict check is on.
+          still short, Health Network jobs stop until two independent publishers provide supporting quotes.
+          Other jobs show a warning or stop according to the network’s strict checks.
         </p>
         <p>
-          The automatic check counts different websites, not separate pages on the same website. It cannot establish
+          The check groups pages that share a registered domain or publisher name. It cannot establish
           that two publishers did their own reporting. Check that the second report adds independent support rather than
           repeating the first.
         </p>

@@ -3,12 +3,15 @@ import { randomUUID } from "node:crypto";
 import { generateForJob } from "@/lib/ai/usage";
 import { serverEnv } from "@/lib/env";
 import {
+  downloadArticleImage,
   featuredImageUsedElsewhere,
   removeArticleImage,
   uploadUnusedFeaturedImage,
 } from "@/lib/storage/article-images";
 import { sniffImage } from "@/lib/storage/image-file";
-import { imageCandidates, selectSourceImage } from "./source-images";
+import { MAX_ARTICLE_IMAGE_BYTES } from "@/lib/validation";
+import { featuredPreview } from "@/lib/storage/featured-quality";
+import { imageCandidates, selectSourceImage, screenPhotos } from "./source-images";
 import { networkKindFor } from "./context";
 import { DeferredJob, LostLease } from "./errors";
 import { imagePrompt } from "./prompts";
@@ -46,7 +49,9 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
     assertControls,
   });
   const file = sniffImage(generated);
-  if (!file) throw new Error("unsupported image format");
+  if (!file || file.bytes.length > MAX_ARTICLE_IMAGE_BYTES)
+    throw new Error("Unsupported illustration format or file over 3 MB");
+  await featuredPreview(file.bytes);
   return {
     storage_path: await uploadUnusedFeaturedImage(db, article, file),
     source_kind: "ai_generated",
@@ -57,9 +62,14 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
 }
 
 /** One provider per worker lease. Give generation its own tick after source screening. */
-export async function pickImage(context, save = (image) => image, { source = sourceImage, generate = aiImage } = {}) {
+export async function pickImage(
+  context,
+  save = (image) => image,
+  { source = sourceImage, generate = aiImage, screen = screenPhotos, download = downloadArticleImage } = {},
+) {
   const { db, job, worker, article, draft, story, website, sources, pages, assertControls } = context;
-  const candidates = job.state.image_fallback ? [] : imageCandidates(story, sources, pages);
+  const pending = job.state.pending_illustration;
+  const candidates = pending || job.state.image_fallback ? [] : imageCandidates(story, sources, pages);
   const warnings = job.state.image_fallback ? [job.state.image_fallback] : [];
   // With migration 73 missing, neither provider can attach a file. Fail before paying for either.
   try {
@@ -70,13 +80,25 @@ export async function pickImage(context, save = (image) => image, { source = sou
 
   let image;
   try {
-    image = candidates.length
-      ? await source(context, candidates)
-      : await generate(db, job, worker, article, draft, assertControls, networkKindFor(website));
+    if (pending) {
+      if (!pending.storage_path.startsWith(`${article.website_id}/${article.id}/`))
+        throw new Error("Illustration belongs to a different article");
+      image = pending;
+      const { bytes } = await download(db, image.storage_path);
+      const preview = await featuredPreview(bytes);
+      if (!(await screen(context, [{ preview }])))
+        throw new Error("Illustration did not pass editorial screening. Choose a relevant image.");
+      await assertControls();
+    } else if (candidates.length) {
+      image = await source(context, candidates);
+    } else {
+      // Keep only the private Storage reference between leases. Never attach an unchecked illustration.
+      return { pending: await generate(db, job, worker, article, draft, assertControls, networkKindFor(website)) };
+    }
     return { image: await save(image), warnings };
   } catch (error) {
-    if (image) await removeArticleImage(db, image.storage_path);
     if (stopsJob(error)) throw error;
+    if (image) await removeArticleImage(db, image.storage_path);
     if (candidates.length) return { fallback: `Source image not added: ${error.message}` };
     return { image: null, warnings: [...warnings, `AI image not generated: ${error.message}`] };
   }
@@ -89,7 +111,7 @@ export async function pickImage(context, save = (image) => image, { source = sou
 export async function illustrateStep(db, job, worker, { state, context, assertControls }) {
   state.article_id ??= randomUUID();
   const article = { id: state.article_id, website_id: job.website_id };
-  const { image, warnings, fallback } = await pickImage({
+  const { image, warnings, fallback, pending } = await pickImage({
     ...context,
     db,
     job,
@@ -99,6 +121,11 @@ export async function illustrateStep(db, job, worker, { state, context, assertCo
     pages: state.evidence,
     assertControls,
   });
+  if (pending) {
+    state.pending_illustration = pending;
+    return [];
+  }
+  delete state.pending_illustration;
   if (fallback) {
     state.image_fallback = fallback;
     return [];

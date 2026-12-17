@@ -2,7 +2,8 @@ import "server-only";
 import { recordAudit } from "@/lib/audit";
 import { inlineImageIds } from "@/lib/publishing/content";
 import { checkLivePost } from "@/lib/publishing/live-check";
-import { downloadArticleImage, featuredImageUsedElsewhere } from "@/lib/storage/article-images";
+import { downloadArticleImage } from "@/lib/storage/article-images";
+import { featuredImageProblem } from "@/lib/storage/featured-check";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loadConnection } from "@/lib/wordpress/connection";
 
@@ -44,23 +45,30 @@ export function createSupabasePublishStore() {
       const { data: article } = await db.from("articles").select("*").eq("id", articleId).maybeSingle();
       if (!article) return null;
       const placedIds = inlineImageIds(article.body);
-      const [{ data: website }, { data: sources }, { data: category }, { data: image }, { data: placed }] =
-        await Promise.all([
-          db.from("websites").select("*").eq("id", article.website_id).single(),
-          db.from("article_sources").select("url, title, publisher").eq("article_id", articleId).order("accessed_at"),
-          article.category_id
-            ? db.from("categories").select("name, wp_term_id").eq("id", article.category_id).maybeSingle()
-            : Promise.resolve({ data: null }),
-          db.from("article_images").select("*").eq("article_id", articleId).eq("role", "featured").maybeSingle(),
-          placedIds.length
-            ? db.from("article_images").select("*").eq("article_id", articleId).in("id", placedIds)
-            : Promise.resolve({ data: [] }),
-        ]);
+      const [
+        { data: website },
+        { data: sources },
+        { data: category },
+        { data: image, error: imageError },
+        { data: placed },
+      ] = await Promise.all([
+        db.from("websites").select("*").eq("id", article.website_id).single(),
+        db.from("article_sources").select("url, title, publisher").eq("article_id", articleId).order("accessed_at"),
+        article.category_id
+          ? db.from("categories").select("name, wp_term_id").eq("id", article.category_id).maybeSingle()
+          : Promise.resolve({ data: null }),
+        db.from("article_images").select("*").eq("article_id", articleId).eq("role", "featured").maybeSingle(),
+        placedIds.length
+          ? db.from("article_images").select("*").eq("article_id", articleId).in("id", placedIds)
+          : Promise.resolve({ data: [] }),
+      ]);
       if (!website) return null;
       return {
         article: {
           id: article.id,
           websiteId: article.website_id,
+          origin: article.origin,
+          copiedFrom: article.copied_from,
           status: article.status,
           title: article.title,
           slug: article.slug,
@@ -78,6 +86,7 @@ export function createSupabasePublishStore() {
         sources: sources ?? [],
         category: category ? { name: category.name, wpTermId: category.wp_term_id } : null,
         image: image ? imageFields(image) : null,
+        imageUnavailable: Boolean(imageError),
         inlineImages: (placed ?? []).map(imageFields),
         connection: await loadConnection(website),
       };
@@ -150,8 +159,13 @@ export function createSupabasePublishStore() {
       return downloadArticleImage(db, image.storagePath);
     },
 
-    async featuredImageIsReused(image, websiteId) {
-      return Boolean(image.identity) && (await featuredImageUsedElsewhere(db, websiteId, image.identity));
+    async imageProblem({ article, image, imageUnavailable }) {
+      if (imageUnavailable) throw new Error("Could not load the featured image. Try again.");
+      return featuredImageProblem(
+        db,
+        { id: article.id, website_id: article.websiteId, origin: article.origin, copied_from: article.copiedFrom },
+        image && { id: image.id, storage_path: image.storagePath, image_identity: image.identity },
+      );
     },
 
     async markImageUploaded(imageId, wpMediaId) {

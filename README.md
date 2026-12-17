@@ -12,7 +12,11 @@ Internal dashboard for running a network of WordPress news sites (English and Ar
 
 ## Editorial quality rollout
 
-Apply migration 77 after 76 before deploying the dashboard. It extends the featured image lock to articles on the same site and checks existing reuse on approval. It leaves existing articles and media intact. New uploads require 1200 × 675 pixels or larger. Automatic illustrations incur a visual screening call before attachment. Health Network research requires quote-backed evidence from two independent publishers after one additional search and goes to human review.
+Apply migrations 77 and 78 in order before deploying the dashboard. Migration 77 extends the featured image lock to articles on the same site and checks existing reuse on approval. It leaves existing articles and media intact. New uploads require 1200 × 675 pixels or larger. Automatic illustrations incur a visual screening call before attachment. Health Network research requires quote-backed evidence from two independent publishers after one additional search and goes to human review.
+
+Migration 78 adds a service-only image index. The featured-images cron checks up to 12 stored originals every five minutes, prioritizing approved articles. It records whether each image meets the size requirement and saves its visual fingerprints without editing images, jobs, articles or approval status. Unreadable files retry after an hour. Exact duplicate checks work immediately. Similarity coverage grows as the scan finishes. URL-only images can be compared only by URL.
+
+The approved article page and the final check before a WordPress write use the same image rules as approval. Return a flagged article to draft, replace its image or re-check an untouched automated draft, then approve again. Already live posts can still be reconciled. Manual articles and syndicated copies can omit a featured image. Health Network drafting also checks non-private coverage under review, approved or published on other sites in the same network and language. The dashboard flags possible story duplicates on existing automated drafts and approvals for editorial review.
 
 Install `wordpress/plugins/editorial-image-layout` separately on the affected WordPress sites. The plugin selects styles by theme and, for the shared business theme, by hostname. Clear site caches and check homepage cards and article pages at mobile, tablet and desktop sizes. Deactivate the plugin to restore theme defaults. It never rewrites posts or media.
 

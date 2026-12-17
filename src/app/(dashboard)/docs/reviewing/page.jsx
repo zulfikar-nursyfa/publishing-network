@@ -30,7 +30,7 @@ export default function ReviewingPage() {
             drafting. Warnings describe the AI draft, not your edits: after correcting the article or adding sources,
             use <strong>Save and re-check</strong> on the article. It reads the article&apos;s current sources,
             fact-checks the saved text and replaces the old verification warnings. For an untouched draft, use <strong>Re-check saved draft</strong> to check it without submitting edits.
-            The system can fill a missing image or replace a duplicate on an untouched automated draft. It screens
+            The system can fill a missing image or replace a duplicate or undersized image on an untouched automated draft. It screens
             each generated illustration and may try once more if rejected. An editor&apos;s image choice stays in place. When a warning says <strong>Re-check could not read</strong> a page (some sites refuse
             automated reading), open the page yourself and use <strong>Paste the page&apos;s text instead</strong> under
             that warning: the text is kept for that source and the article is re-checked against it.
@@ -88,7 +88,7 @@ export default function ReviewingPage() {
             <strong>In review</strong>: editable and waiting for a decision.
           </li>
           <li>
-            <strong>Approved</strong>: the text and image are locked. Use Return to draft before changing them.
+            <strong>Approved</strong>: the text and image are locked. The dashboard checks older approvals for missing, undersized and reused featured images before publishing. Use Return to draft to change the image, then approve the article again.
           </li>
           <li>
             <strong>Rejected</strong>: revise it, save, then Submit for review again.

@@ -1,8 +1,8 @@
 import "server-only";
 import { recordAudit } from "@/lib/audit";
-import { hasVisualMatch } from "@/lib/storage/visual-match";
+import { featuredImageProblem, UNDERSIZED_IMAGE } from "@/lib/storage/featured-check";
 
-// Re-checks may repair an untouched automated duplicate. Never replace an
+// Re-checks may repair an untouched automated duplicate or thumbnail. Never replace an
 // editor's choice, its focal point, or a file already sent to WordPress.
 export async function duplicateToReplace(db, article, image, state = {}) {
   if (
@@ -37,20 +37,9 @@ export async function duplicateToReplace(db, article, image, state = {}) {
       .limit(1);
     if (history.error || history.data.length) return null;
   }
-  const visual = state.featured_visual;
-  const { data, error } = await db
-    .from("article_images")
-    .select("id")
-    .eq("role", "featured")
-    .eq("image_identity", image.image_identity)
-    .neq("article_id", article.id)
-    .limit(1);
-  if (error) throw new Error("Could not check the current featured image");
-  if (
-    !data.length &&
-    !(visual?.path && visual.path === image.storage_path && (await hasVisualMatch(db, article, visual.hashes)))
-  )
-    return null;
+  const problem = await featuredImageProblem(db, article, image);
+  if (!problem) return null;
+  if (problem === UNDERSIZED_IMAGE) return { id: image.id, updated_at: image.updated_at, undersized: true };
   return { id: image.id, updated_at: image.updated_at };
 }
 
@@ -89,7 +78,12 @@ export async function attachReplacement(db, job, article, image, previous) {
     entityType: "article",
     entityId: article.id,
     websiteId: article.website_id,
-    details: { job_id: job.id, image_id: data.id, replaced_duplicate: Boolean(previous) },
+    details: {
+      job_id: job.id,
+      image_id: data.id,
+      replaced_duplicate: Boolean(previous && !previous.undersized),
+      replaced_thumbnail: Boolean(previous?.undersized),
+    },
   });
   return image;
 }

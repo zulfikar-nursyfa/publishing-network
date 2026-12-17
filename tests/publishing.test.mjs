@@ -28,7 +28,7 @@ function setup({
   const store = {
     claim: async () => ({ id: "p", attemptCount: 1, maxAttempts: 5 }),
     loadContext: async () => context,
-    featuredImageIsReused: async () => duplicateImage,
+    imageProblem: async () => (duplicateImage ? "Replace the reused featured image." : null),
     markFailed: async () => {},
     markSucceeded: async (input) => {
       calls.confirmed++;
@@ -83,7 +83,7 @@ test("a legacy duplicate featured image blocks a new write but allows reconcilia
   const result = await publish();
   assert.equal(result.outcome, "failed");
   assert.equal(result.retryable, false);
-  assert.match(result.error, /featured image is used on another website/);
+  assert.match(result.error, /reused featured image/);
   assert.equal(calls.created, 0);
   const reconciled = setup({ existing: true, duplicateImage: true });
   assert.equal((await reconciled.publish()).outcome, "published");

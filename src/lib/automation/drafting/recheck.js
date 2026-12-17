@@ -238,7 +238,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
 
-/** A source or AI image (see pickImage) for a missing or reused file; failures only leave warnings. */
+/** A source or AI image (see pickImage) for a missing, undersized or reused file; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const state = structuredClone(job.state);
   const article = await loadArticle(db, job);
@@ -276,8 +276,7 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
   delete state.illustration_retry;
   delete state.replace_featured;
   if (visual) state.featured_visual = visual;
-  if (prior && warnings.length)
-    warnings.unshift("Source image not added: replace the reused featured image before approval.");
+  if (prior && warnings.length) warnings.unshift("Source image not added: replace the featured image before approval.");
   const others = (state.warnings ?? []).filter((existing) => !IMAGE_WARNING.test(existing));
   state.warnings = [...others, ...warnings];
   return { state, next: null };

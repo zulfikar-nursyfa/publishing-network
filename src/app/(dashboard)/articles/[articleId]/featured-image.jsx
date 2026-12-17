@@ -53,7 +53,7 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
         <ActionForm action={recheckArticle.bind(null, articleId)} className="mt-2">
           <SubmitButton
             variant="secondary"
-            confirm="Check the last saved draft and its sources? Unsaved edits are excluded. A missing or reused automated image may be replaced. This uses one verification call and up to five image calls, subject to budget."
+            confirm="Check the last saved draft and its sources? Unsaved edits are excluded. A missing, undersized or reused automated image may be replaced. This uses one verification call and up to five image calls, subject to budget."
             confirmLabel="Re-check saved draft"
           >
             Re-check saved draft

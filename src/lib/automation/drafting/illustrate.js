@@ -28,9 +28,9 @@ export function stopsJob(error) {
 
 async function sourceImage(context, candidates) {
   const { db, article, draft } = context;
-  const { candidate, file } = await selectSourceImage(context, candidates);
+  const { candidate, file, hashes } = await selectSourceImage(context, candidates);
   return {
-    hashes: await visualHashes(file.bytes),
+    hashes,
     storage_path: await uploadUnusedFeaturedImage(db, article, file),
     source_kind: "press",
     credit: candidate.credit,

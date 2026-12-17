@@ -81,6 +81,7 @@ function publishSetup({ body, inlineImages }) {
   const store = {
     claim: async () => ({ id: "p", attemptCount: 1, maxAttempts: 5 }),
     loadContext: async () => context,
+    imageProblem: async () => null,
     loadImageFile: async () => ({ bytes: Buffer.from("x"), contentType: "image/png", filename: "a.png" }),
     markImageUploaded: async (id, mediaId) => calls.marked.push([id, mediaId]),
     markFailed: async () => {},

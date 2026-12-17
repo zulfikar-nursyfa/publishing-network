@@ -69,7 +69,7 @@ export default function HowItWorksPage() {
         <p>
           <strong>Save and re-check</strong> sends a finished job through three more steps: <strong>recollect</strong>{" "}
           (read the article&apos;s current sources), <strong>reverify</strong> (fact-check the saved article) and, when
-          a featured image is missing or an untouched automated draft has a duplicate, <strong>reillustrate</strong> (adds the source&apos;s own image, or an AI one when none
+          a featured image is missing or an untouched automated draft has a duplicate or undersized image, <strong>reillustrate</strong> (adds the source&apos;s own image, or an AI one when none
           can be found). The usual pause and budget
           controls apply.
         </p>

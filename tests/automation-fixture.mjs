@@ -58,6 +58,9 @@ export function automationFixture(tables) {
           bounds = [0, limit - 1];
           return query;
         },
+        maybeSingle() {
+          return query.single();
+        },
         single() {
           single = true;
           return query;

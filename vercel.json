@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/cron/connectors", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/featured-images", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/publish", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/discover", "schedule": "*/30 * * * *" },
     { "path": "/api/cron/draft", "schedule": "* * * * *" },

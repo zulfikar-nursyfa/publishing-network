@@ -6,6 +6,7 @@ import sharp from "sharp";
 export async function visualHashes(bytes) {
   const input = await sharp(bytes, { limitInputPixels: 25_000_000 })
     .autoOrient()
+    .removeAlpha()
     .resize(128, 128, { fit: "cover" })
     .greyscale()
     .raw()
@@ -51,30 +52,31 @@ export function visuallySimilar(left, right) {
   );
 }
 
-// Only server workers read fingerprints across sites. Keep the source paths private.
-// Confirm that a matching file is still attached, since editors can replace a draft image.
+// The service-only view excludes detached files and stale job fingerprints.
 export async function hasVisualMatch(db, article, hashes) {
-  if (!hashes?.length) return false;
+  return (await matchingPhotos(db, article, [hashes])).has(hashes);
+}
+
+// Compare the shortlist in one pass over the index, before paying for screening.
+export async function matchingPhotos(db, article, candidates) {
+  const pending = new Set(candidates.filter((hashes) => hashes?.length));
+  const matches = new Set();
+  if (!pending.size) return matches;
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await db
-      .from("jobs")
-      .select("id,visual:state->featured_visual")
-      .not("state->featured_visual", "is", null)
+      .from("featured_image_index")
+      .select("hashes")
+      .neq("article_id", article.id)
+      .not("hashes", "is", null)
       .order("id")
       .range(offset, offset + 499);
     if (error) throw new Error("Could not check featured image similarity");
-    for (const { visual } of data) {
-      if (!visual?.path || !visuallySimilar(hashes, visual.hashes)) continue;
-      const { data: matches, error: lookup } = await db
-        .from("article_images")
-        .select("id")
-        .eq("role", "featured")
-        .eq("storage_path", visual.path)
-        .neq("article_id", article.id)
-        .limit(1);
-      if (lookup) throw new Error("Could not check matching featured image");
-      if (matches.length) return true;
+    for (const hashes of pending) {
+      if (data.some((row) => visuallySimilar(hashes, row.hashes))) {
+        matches.add(hashes);
+        pending.delete(hashes);
+      }
     }
-    if (data.length < 500) return false;
+    if (!pending.size || data.length < 500) return matches;
   }
 }

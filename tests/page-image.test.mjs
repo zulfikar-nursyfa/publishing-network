@@ -64,6 +64,8 @@ test("known thumbnails, generic social cards and avatars are skipped before down
     "https://a.com/photo-150x150.jpg",
     "https://a.com/photo.avif?w=140",
     "https://a.com/logo.png",
+    "https://a.com/images/rss-icon.jpg",
+    "https://a.com/feed-icon.png",
     "https://a.com/feature.jpg",
   ].map((image_url) => ({ image_url, url: "https://a.com/story" }));
   assert.deepEqual(

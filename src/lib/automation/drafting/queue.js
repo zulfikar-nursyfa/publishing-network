@@ -46,7 +46,11 @@ async function storiesWithoutJobs(db, website) {
 export async function queueSelectedStories(db, { screen } = {}) {
   const { data: network, error: networkError } = await db.from("network_settings").select("*").single();
   if (networkError) throw new Error(networkError.message);
-  const { data: websites, error } = await db.from("websites").select("*").is("archived_at", null).limit(100);
+  const { data: websites, error } = await db
+    .from("websites")
+    .select("*,niche:niches(network_id,network:networks(kind))")
+    .is("archived_at", null)
+    .limit(100);
   if (error) throw new Error(error.message);
 
   await maintainDraftQueue(db, websites, network);

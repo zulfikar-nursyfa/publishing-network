@@ -101,7 +101,7 @@ async function createArticle(db, job, worker, website) {
 async function runStep(db, job, worker) {
   const context = await loadJobContext(db, job, worker);
   if (job.step === "create_article") {
-    await checkExistingCoverage(db, job.website_id, context.story, job.state.draft);
+    await checkExistingCoverage(db, context.website, context.story, job.state.draft);
     return createArticle(db, job, worker, context.website);
   }
 

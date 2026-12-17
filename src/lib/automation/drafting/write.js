@@ -70,7 +70,7 @@ export function promptData(context, evidence, { verifying = false } = {}) {
 
 /** Claims, quotes and the primary source, checked against the collected pages. Returns warnings. */
 export async function researchStep(db, job, worker, { state, data, context, model, assertControls }) {
-  const coverage = await checkExistingCoverage(db, job.website_id, context.story);
+  const coverage = await checkExistingCoverage(db, context.website, context.story);
   const { duplicate_of, editorial, ...output } = await generateForJob(db, job, worker, {
     model,
     operation: "research",
@@ -78,8 +78,7 @@ export async function researchStep(db, job, worker, { state, data, context, mode
     assertControls,
     prompt: researchPrompt(data, nicheGuideFor(context.website), networkRulesFor(context.website), coverage),
   });
-  if (coverage[duplicate_of - 1])
-    throw new PermanentJob(`This event already has an article: ${coverage[duplicate_of - 1]}`);
+  if (coverage[duplicate_of - 1]) throw new PermanentJob("This event already has an article.");
   if (editorial.kind === "announcement" && !output.primary_source) editorial.missing_original = true;
   if (!editorial.missing_original || !["news", "announcement", "education"].includes(editorial.kind))
     checkAngle(editorial, state.evidence, context.website);
@@ -124,7 +123,7 @@ export function noteRedraft(state, error) {
   else state.copied_phrases = [...(state.copied_phrases ?? []), error.phrase];
 }
 
-/** The article itself, then a duplicate check against all articles on this website. Returns warnings. */
+/** The article itself, then a duplicate check against the applicable coverage. Returns warnings. */
 export async function draftStep(db, job, worker, { state, data, context, model, assertControls }) {
   const evidence = state.evidence ?? [];
   const generated = await generateForJob(db, job, worker, {
@@ -153,7 +152,7 @@ export async function draftStep(db, job, worker, { state, data, context, model, 
   );
   state.draft = checked.draft;
 
-  await checkExistingCoverage(db, job.website_id, context.story, state.draft);
+  await checkExistingCoverage(db, context.website, context.story, state.draft);
   delete state.copied_phrases;
   delete state.short_draft_words;
   return checked.warnings;

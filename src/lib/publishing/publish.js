@@ -5,11 +5,12 @@ import { WordPressError } from "@/lib/wordpress/client";
  * @typedef {{id: string, attemptCount: number, maxAttempts: number}} ClaimedPublication
  * @typedef {{status: "pending"|"in_progress"|"succeeded"|"failed", attemptCount: number, maxAttempts: number, wpPostUrl: string|null}} PublicationSnapshot
  * @typedef {Object} PublishContext
- * @property {{id: string, websiteId: string, status: string, title: string, slug: string|null, excerpt: string|null, body: string, tags?: string[], seo?: import("../wordpress/client").PostSeo, originalPublishedAt?: string|null}} article
+ * @property {{id: string, websiteId: string, origin?: string, copiedFrom?: string|null, status: string, title: string, slug: string|null, excerpt: string|null, body: string, tags?: string[], seo?: import("../wordpress/client").PostSeo, originalPublishedAt?: string|null}} article
  * @property {{id: string, language: "en"|"ar", archived: boolean}} website
  * @property {import("./content").ArticleSourceRef[]} sources
  * @property {{name: string, wpTermId: number|null}|null} category
  * @property {FeaturedImage|null} image
+ * @property {boolean} [imageUnavailable]
  * @property {FeaturedImage[]} [inlineImages] The images the body places with [image:<id>] lines.
  * @property {import("../wordpress/client").WordPressConnection|null} connection
  *
@@ -23,7 +24,7 @@ import { WordPressError } from "@/lib/wordpress/client";
  * @property {(input: {publicationId: string, error: string}) => Promise<void>} markFailed
  * @property {(image: FeaturedImage) => Promise<{bytes: Buffer, contentType: string, filename: string}>} loadImageFile
  * @property {(imageId: string, wpMediaId: number) => Promise<void>} markImageUploaded
- * @property {(image: FeaturedImage, websiteId: string) => Promise<boolean>} [featuredImageIsReused]
+ * @property {(context: PublishContext) => Promise<string|null>} imageProblem
  * @property {(entry: {websiteId: string, actorId: string|null, action: string, articleId: string, details: Record<string, unknown>}) => Promise<void>} audit
  * @property {(articleId: string, url: string) => Promise<{ok: boolean, problems: string[]}>} [checkLive] Loads the live post and records the result.
  *
@@ -98,12 +99,8 @@ export async function publishArticle(articleId, actorId, store, wordpressFor, op
       // A new post, or a draft left by unpublishing: either way WordPress gets the approved content.
       const reason = await options.beforeWrite?.();
       if (reason) return fail(reason, false);
-      if (context.image && (await store.featuredImageIsReused?.(context.image, context.article.websiteId))) {
-        return fail(
-          "The featured image is used on another website. Return the article to draft and replace the image.",
-          false,
-        );
-      }
+      const imageProblem = await store.imageProblem(context);
+      if (imageProblem) return fail(`Return the article to draft. ${imageProblem}`, false);
       // Older connectors silently ignore unknown post meta. Check before uploading any media.
       if (context.image?.position && !(await wordpress.getStatus()).featured_image_position) {
         return fail(`Update the WordPress connector to 2.2.0 or newer to publish a positioned image.`, false);

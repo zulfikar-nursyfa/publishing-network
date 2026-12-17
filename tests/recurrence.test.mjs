@@ -217,11 +217,11 @@ function mockDb(records) {
     },
   };
 }
-test("an old visual signature only counts while its file is attached", async () => {
+test("visual matching checks the index of currently attached files", async () => {
   const hashes = ["1".repeat(36)],
-    records = { jobs: [{ visual: { hashes, path: "original" } }], matches: [] };
+    records = { featured_image_index: [] };
   assert(!(await hasVisualMatch(mockDb(records), { id: "a" }, hashes)));
-  records.matches = [{ id: "i" }];
+  records.featured_image_index.push({ hashes });
   assert(await hasVisualMatch(mockDb(records), { id: "a" }, hashes));
 });
 test("automated approval requires a category and distinct image and rechecks respect protected and human edits", async () => {

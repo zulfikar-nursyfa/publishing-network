@@ -35,6 +35,9 @@ import {
 import { requireUser } from "@/lib/auth";
 import { formatUsd, summariseAggregatedUsage } from "@/lib/costs";
 import { ARTICLE_IMAGE_BUCKET } from "@/lib/storage/article-images";
+import { hasRelatedCoverage } from "@/lib/automation/drafting/coverage";
+import { featuredImageProblem } from "@/lib/storage/featured-check";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { nextFreeSlot, toLocalInput } from "@/lib/schedule";
 import { publishRetry } from "@/lib/publishing/retry";
@@ -86,6 +89,47 @@ async function scheduleFor(supabase, article, website) {
   };
 }
 
+async function approvedImageWarning(db, article, images) {
+  if (article.status !== "approved") return null;
+  if (!images) return "Could not load the featured image. Reload to try again.";
+  try {
+    const problem = await featuredImageProblem(
+      db,
+      article,
+      images.find((row) => row.role === "featured"),
+    );
+    return problem && `${problem} Return to draft to change the image, then approve the article again.`;
+  } catch {
+    return "Could not check the featured image. Reload to try again.";
+  }
+}
+
+async function EditorialAlerts({ article, website, images, sources }) {
+  const db = createAdminClient();
+  const [warning, duplicate] = await Promise.all([
+    approvedImageWarning(db, article, images),
+    hasRelatedCoverage(db, website, article, sources).catch(() => null),
+  ]);
+  return (
+    <>
+      {warning ? (
+        <Alert tone="warning" title="Check the featured image before publishing">
+          {warning}
+        </Alert>
+      ) : null}
+      {duplicate ? (
+        <Alert tone="warning" title="Possible duplicate coverage">
+          Another Health Network article in this language covers a similar story. Check for new findings or a distinct
+          angle before publishing.
+        </Alert>
+      ) : null}
+      {duplicate === null ? (
+        <Alert tone="warning">Could not check for duplicate coverage. Reload to try again.</Alert>
+      ) : null}
+    </>
+  );
+}
+
 export default async function ArticlePage({ params, searchParams }) {
   const { articleId } = await params;
   if (!z.uuid().safeParse(articleId).success) notFound();
@@ -109,7 +153,7 @@ export default async function ArticlePage({ params, searchParams }) {
     supabase
       .from("websites")
       .select(
-        "id, name, language, timezone, publish_times, automation_paused, text_direction, archived_at, wp_base_url, ga4_property_id, search_console_site",
+        "id, name, language, timezone, publish_times, automation_paused, text_direction, archived_at, wp_base_url, ga4_property_id, search_console_site, niche:niches(network_id,network:networks(kind))",
       )
       .eq("id", article.website_id)
       .single(),
@@ -245,6 +289,11 @@ export default async function ArticlePage({ params, searchParams }) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-8">
         <div className="min-w-0 space-y-4">
+          {article.status === "approved" || (website.niche?.network?.kind === "health" && editable) ? (
+            <Suspense fallback={<p className="text-sm text-muted-foreground">Checking for duplicates…</p>}>
+              <EditorialAlerts article={article} website={website} images={images} sources={sources} />
+            </Suspense>
+          ) : null}
           {draftJob ? (
             <Alert tone="info" title="AI draft requires editorial fact checking">
               <Link href={`/jobs/${draftJob.id}`} className="underline">

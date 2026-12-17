@@ -1,7 +1,7 @@
 import "server-only";
 import { selectStories, SELECTION_MAX_AGE_MS } from "../selection";
 import { storyRows } from "../story-history";
-import { recentCoverage } from "./coverage";
+import { healthCoverage, recentCoverage } from "./coverage";
 import { SCREEN_BATCH, screenStories } from "./screen";
 
 const OFF_TOPIC = "Outside the website's topic";
@@ -82,6 +82,7 @@ export async function autoSelectStories(db, website, needed, { network, screen =
   const selected = candidates.filter((story) => story.status === "selected");
   const waiting = selected.filter((story) => !jobIds.has(story.id)).length;
   if (waiting >= needed) return;
+  const peers = await healthCoverage(db, website);
   const existing = [
     ...articles,
     ...selected,
@@ -92,8 +93,11 @@ export async function autoSelectStories(db, website, needed, { network, screen =
         { title: job.draft_title, created_at: job.created_at },
       ]),
   ];
-  const rank = (limit) => selectStories({ candidates, sources, existing, limit });
-  await screenTopStories(db, website, network, rank, screen, existing);
+  const rank = (limit) => selectStories({ candidates, sources, existing: [...existing, ...peers], limit });
+  await screenTopStories(db, website, network, rank, screen, [
+    ...existing,
+    ...peers.filter((row) => row.status === "published"),
+  ]);
   const ranked = rank(needed - waiting).filter((story) => story.topic_checked_at);
   if (!ranked.length) return;
   const { error } = await db.rpc("auto_select_stories", {

@@ -84,7 +84,7 @@ function SourceTextForm({ jobId, url }) {
         <SubmitButton
           size="sm"
           variant="secondary"
-          confirm="Save this text and fact-check the article again? This uses one verification call. A missing or reused automated image may need up to five extra calls for screening and generation, subject to budget."
+          confirm="Save this text and fact-check the article again? This uses one verification call. A missing, undersized or reused automated image may need up to five extra calls for screening and generation, subject to budget."
         >
           Save text and re-check
         </SubmitButton>

@@ -1,6 +1,7 @@
 import { ListToolbar, Pagination, ListEmpty } from "@/components/list-controls";
 import { allRows, readList } from "@/lib/lists";
 import { parseListParams, enumFilter, searchOr, uuidFilter } from "@/lib/list-params";
+import { networkOptions } from "@/lib/network-filter";
 import { nicheList } from "@/lib/list-configs";
 import Link from "next/link";
 import { ListLoading } from "@/components/list-loading";
@@ -180,12 +181,7 @@ export default async function NichesPage({ searchParams }) {
         path="/niches"
         state={state}
         searchLabel="Search niche names"
-        choices={{
-          network: [
-            { value: "all", label: "All networks" },
-            ...networks.map((network) => ({ value: network.id, label: network.name })),
-          ],
-        }}
+        choices={{ network: networkOptions(networks, state.network) }}
       />
       {!niches.length && !error ? (
         <ListEmpty path="/niches" state={state} title="No niches yet">

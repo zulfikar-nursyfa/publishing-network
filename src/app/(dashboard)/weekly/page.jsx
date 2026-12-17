@@ -1,3 +1,5 @@
+import { NetworkFilter } from "@/components/network-filter";
+import { loadNetworks, networkParam, networkHref } from "@/lib/network-filter";
 import Link from "next/link";
 import { ButtonLink, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -32,8 +34,11 @@ function Row({ values }) {
 
 export default async function WeeklyReportPage({ searchParams }) {
   await requireUser();
-  const week = weekParam((await searchParams).week);
-  const report = await loadWeeklyReport(await createClient(), week);
+  const params = await searchParams;
+  const week = weekParam(params.week);
+  const network = networkParam(params.network);
+  const db = await createClient();
+  const [networks, report] = await Promise.all([loadNetworks(db), loadWeeklyReport(db, week, network)]);
 
   return (
     <div className="space-y-6">
@@ -42,13 +47,16 @@ export default async function WeeklyReportPage({ searchParams }) {
         description="Output, failures, AI cost and traffic for one week (Monday to Sunday, UTC), with the change from the week before."
       />
       <div className="flex flex-wrap items-center gap-3">
-        <ButtonLink href={`/weekly?week=${shiftWeek(week, -1)}`} variant="secondary" size="sm">
+        <ButtonLink href={networkHref(`/weekly?week=${shiftWeek(week, -1)}`, network)} variant="secondary" size="sm">
           Previous week
         </ButtonLink>
         <span className="text-sm font-medium">{weekLabel(week)}</span>
-        <ButtonLink href={`/weekly?week=${shiftWeek(week, 1)}`} variant="secondary" size="sm">
+        <ButtonLink href={networkHref(`/weekly?week=${shiftWeek(week, 1)}`, network)} variant="secondary" size="sm">
           Next week
         </ButtonLink>
+        <NetworkFilter path="/weekly" networks={networks} network={network}>
+          <input type="hidden" name="week" value={week} />
+        </NetworkFilter>
       </div>
       {report.rows.length ? (
         <Table>
@@ -76,11 +84,13 @@ export default async function WeeklyReportPage({ searchParams }) {
               </tr>
             ))}
             <tr className="font-semibold">
-              <Td>All websites</Td>
+              <Td>{network === "all" ? "All websites" : "Network total"}</Td>
               <Row values={report.totals} />
             </tr>
           </tbody>
         </Table>
+      ) : network !== "all" ? (
+        <EmptyState title="No active websites in this network" />
       ) : (
         <EmptyState title="No websites yet">Add a website to see its weekly numbers.</EmptyState>
       )}

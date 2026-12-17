@@ -1,3 +1,4 @@
+import { networkHref } from "@/lib/network-filter";
 import Link from "next/link";
 import { ListLoading } from "@/components/list-loading";
 import { z } from "zod";
@@ -63,7 +64,7 @@ export default async function CostsPage({ searchParams }) {
           },
         };
   const db = await createClient();
-  const { state, websites } = await listContext(
+  const { state, websites, allWebsites } = await listContext(
     db,
     { ...input, month },
     {
@@ -86,7 +87,7 @@ export default async function CostsPage({ searchParams }) {
     allRows(() => db.rpc("website_month_costs", { target_month: `${month}-01` }).order("website_id")),
     allRows(() => db.rpc("month_other_costs", { target_month: `${month}-01` }).order("website_id")),
   ]);
-  const report = buildCostReport({ websites, monthCosts, entries: amounts });
+  const report = buildCostReport({ websites: allWebsites, monthCosts, entries: amounts, network: state.network });
   const rows =
     section === "report"
       ? sortRows(
@@ -109,16 +110,19 @@ export default async function CostsPage({ searchParams }) {
     <div className="space-y-6">
       <PageHeader
         title="Costs"
-        description="Monthly estimated AI spend and entered costs. Totals include every row; provider bills remain authoritative."
+        description="Monthly estimated AI spend and entered costs. Totals include every website in the selection. Provider bills remain authoritative."
         actions={
           <>
-            <ButtonLink href={`/costs/export?type=costs&month=${month}`} variant="secondary">
+            <ButtonLink
+              href={networkHref(`/costs/export?type=costs&month=${month}`, state.network)}
+              variant="secondary"
+            >
               <Download />
               Costs CSV
             </ButtonLink>
             <ButtonLink href={`/costs/export?type=articles&month=${month}`} variant="secondary">
               <Download />
-              Articles CSV
+              Articles CSV{state.network !== "all" && " (all networks)"}
             </ButtonLink>
           </>
         }
@@ -179,7 +183,11 @@ export default async function CostsPage({ searchParams }) {
       </div>
       <FilterTabs
         active={section}
-        items={["report", "entries"].map((key) => ({ key, label: key, href: `/costs?month=${month}&section=${key}` }))}
+        items={["report", "entries"].map((key) => ({
+          key,
+          label: key,
+          href: networkHref(`/costs?month=${month}&section=${key}`, state.network),
+        }))}
       />
       <ListToolbar
         path="/costs"
@@ -224,7 +232,7 @@ export default async function CostsPage({ searchParams }) {
                 </tr>
               ))}
               <tr className="border-t-2 bg-muted/40 font-semibold">
-                <Td>All websites (unfiltered total)</Td>
+                <Td>{state.network === "all" ? "All websites (unfiltered total)" : "Network total"}</Td>
                 {columns.map(([key]) => (
                   <Td key={key} className="text-right tabular-nums">
                     {display(report.totals, key)}
@@ -286,7 +294,7 @@ export default async function CostsPage({ searchParams }) {
         title="Add a cost"
         description="Images, paid sources, extra hosting, editorial time or other costs. Whole-network charges are split among active websites."
       >
-        <CostEntryForm month={month} websites={websites} />
+        <CostEntryForm month={month} websites={allWebsites} />
       </Card>
     </div>
   );

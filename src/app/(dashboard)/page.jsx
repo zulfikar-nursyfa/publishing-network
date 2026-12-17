@@ -1,3 +1,5 @@
+import { NetworkFilter } from "@/components/network-filter";
+import { loadNetworks, networkHref, networkParam, overviewScope } from "@/lib/network-filter";
 import { Suspense } from "react";
 import { AttentionPanel } from "@/components/attention-panel";
 import { WebsiteLink } from "@/components/website-link";
@@ -40,9 +42,11 @@ import { trafficTotals } from "@/lib/traffic/totals";
 import { publishRetry } from "@/lib/publishing/retry";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function OverviewPage() {
+export default async function OverviewPage({ searchParams }) {
   const user = await requireUser();
   const supabase = await createClient();
+  const selected = networkParam((await searchParams).network);
+  const [networks, scope] = await Promise.all([loadNetworks(supabase), overviewScope(supabase, selected)]);
 
   const [
     { data: websites },
@@ -54,32 +58,43 @@ export default async function OverviewPage() {
     { data: traffic },
   ] = await Promise.all([
     allRows(() =>
-      supabase
-        .from("websites")
-        .select(
-          "id, name, domain, language, timezone, daily_quota, publish_times, automation_paused, wp_base_url, wp_connection_status, archived_at, monthly_ai_budget_usd, ga4_property_id, search_console_site, niche:niches(name)",
-        )
-        .is("archived_at", null)
-        .order("name")
-        .order("id"),
+      scope(
+        supabase
+          .from("websites")
+          .select(
+            "id, name, domain, language, timezone, daily_quota, publish_times, automation_paused, wp_base_url, wp_connection_status, archived_at, monthly_ai_budget_usd, ga4_property_id, search_console_site, niche:niches(name)",
+          )
+          .is("archived_at", null)
+          .order("name")
+          .order("id"),
+        "id",
+      ),
     ).then((data) => ({ data })),
-    allRows(() => supabase.from("website_article_stats").select("*").order("website_id")).then((data) => ({ data })),
-    supabase
-      .from("articles")
-      .select("id, title, status, website_id, published_at, updated_at, wp_post_url")
-      .order("updated_at", { ascending: false })
-      .limit(10),
-    supabase
-      .from("publications")
-      .select(
-        "article_id, website_id, last_error, attempt_count, max_attempts, updated_at, article:articles(status, origin, scheduled_for)",
-      )
-      .eq("status", "failed")
-      .order("updated_at", { ascending: false })
-      .limit(10),
+    allRows(() => scope(supabase.from("website_article_stats").select("*")).order("website_id")).then((data) => ({
+      data,
+    })),
+    scope(
+      supabase
+        .from("articles")
+        .select("id, title, status, website_id, published_at, updated_at, wp_post_url")
+        .order("updated_at", { ascending: false })
+        .limit(10),
+    ),
+    scope(
+      supabase
+        .from("publications")
+        .select(
+          "article_id, website_id, last_error, attempt_count, max_attempts, updated_at, article:articles(status, origin, scheduled_for)",
+        )
+        .eq("status", "failed")
+        .order("updated_at", { ascending: false })
+        .limit(10),
+    ),
     supabase.from("network_settings").select("automation_paused").maybeSingle(),
-    allRows(() => supabase.from("website_ai_spend").select("*").order("website_id")).then((data) => ({ data })),
-    allRows(() => supabase.from("website_traffic_totals").select("*").order("website_id")).then((data) => ({ data })),
+    allRows(() => scope(supabase.from("website_ai_spend").select("*")).order("website_id")).then((data) => ({ data })),
+    allRows(() => scope(supabase.from("website_traffic_totals").select("*")).order("website_id")).then((data) => ({
+      data,
+    })),
   ]);
 
   const statsBySite = new Map((stats ?? []).map((row) => [row.website_id, row]));
@@ -131,8 +146,11 @@ export default async function OverviewPage() {
         }
       />
 
+      <div className="mb-4">
+        <NetworkFilter path="/" networks={networks} network={selected} />
+      </div>
       <Suspense fallback={<CardSkeleton className="mb-6 h-32" />}>
-        <AttentionPanel db={supabase} />
+        <AttentionPanel db={supabase} scope={scope} network={selected} />
       </Suspense>
       {network?.automation_paused ? (
         <Alert tone="warning" title="Automation is paused across the network" className="mb-8">
@@ -148,7 +166,13 @@ export default async function OverviewPage() {
       ) : null}
 
       <div className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-border md:grid-cols-3 2xl:grid-cols-6">
-        <Stat label="Pending review" value={totals.inReview} href="/review" icon={ClipboardCheck} tone="amber" />
+        <Stat
+          label="Pending review"
+          value={totals.inReview}
+          href={networkHref("/review", selected)}
+          icon={ClipboardCheck}
+          tone="amber"
+        />
         <Stat label="Ready to publish" value={totals.approved} icon={CircleCheck} tone="blue" />
         <Stat label="Published today" value={totals.today} hint="In each site's timezone" icon={Send} tone="green" />
         <Stat label="Published 7 days" value={totals.week} icon={TrendingUp} tone="purple" />
@@ -163,7 +187,7 @@ export default async function OverviewPage() {
           label="AI spend (est.)"
           value={spendError ? "—" : formatUsd(estimatedSpend)}
           hint={spendError ? "Apply automation migrations" : `UTC month · ${formatUsd(reservedSpend)} reserved`}
-          href="/jobs"
+          href={networkHref("/jobs", selected)}
           icon={CircleDollarSign}
         />
       </div>
@@ -174,7 +198,10 @@ export default async function OverviewPage() {
           description={`${websites?.length ?? 0} active`}
           actions={
             websites && websites.length > 0 ? (
-              <Link href="/websites" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+              <Link
+                href={networkHref("/websites", selected)}
+                className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
                 View all
               </Link>
             ) : null
@@ -283,6 +310,8 @@ export default async function OverviewPage() {
                 })}
             </tbody>
           </Table>
+        ) : selected !== "all" ? (
+          <EmptyState title="No active websites in this network" />
         ) : (
           <EmptyState
             icon={Globe}
@@ -308,7 +337,7 @@ export default async function OverviewPage() {
           <SectionHeading
             title="Recent articles"
             actions={
-              <Link href="/articles?website=all" className="text-sm font-medium text-primary">
+              <Link href={networkHref("/articles?website=all", selected)} className="text-sm font-medium text-primary">
                 View all
               </Link>
             }
@@ -349,7 +378,10 @@ export default async function OverviewPage() {
           <SectionHeading
             title="Publishing failures"
             actions={
-              <Link href="/articles?publication=failed&website=all" className="text-sm font-medium text-primary">
+              <Link
+                href={networkHref("/articles?publication=failed&website=all", selected)}
+                className="text-sm font-medium text-primary"
+              >
                 View all
               </Link>
             }

@@ -1,3 +1,4 @@
+import { sitesInNetwork } from "./network-filter";
 import { formatUsd } from "@/lib/costs";
 import { allRows } from "@/lib/list-query";
 
@@ -99,20 +100,22 @@ export function weekChange(value, before) {
 }
 
 /** Reads the week (Monday `week`, UTC) and the week before with the caller's client. */
-export async function loadWeeklyReport(db, week) {
+export async function loadWeeklyReport(db, week, network = "all") {
   const period = (monday) => ({
     period_start: `${monday}T00:00:00Z`,
     period_end: `${shiftWeek(monday, 1)}T00:00:00Z`,
   });
   const [websites, current, previous, stats] = await Promise.all([
-    allRows(() => db.from("websites").select("id, name, archived_at").order("name").order("id")),
+    allRows(() =>
+      db.from("websites").select("id, name, niche:niches(network_id), archived_at").order("name").order("id"),
+    ),
     allRows(() => db.rpc("website_period_report", period(week)).order("website_id")),
     allRows(() => db.rpc("website_period_report", period(shiftWeek(week, -1))).order("website_id")),
     allRows(() =>
       db.from("website_article_stats").select("website_id, in_review, failed_publications").order("website_id"),
     ),
   ]);
-  return buildWeeklyReport({ websites, current, previous, stats });
+  return buildWeeklyReport({ websites: sitesInNetwork(websites, network), current, previous, stats });
 }
 
 /** Plain-text email of the report, one block per website. */

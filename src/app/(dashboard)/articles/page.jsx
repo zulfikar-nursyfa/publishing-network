@@ -4,7 +4,7 @@ import { ListToolbar } from "@/components/list-controls";
 import { ListResults } from "@/components/list-results";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { allRows, listContext, readList } from "@/lib/lists";
+import { allRows, filterWebsiteChoices, listContext, readList } from "@/lib/lists";
 import { ARTICLE_LIST_FIELDS, globalArticleList } from "@/lib/list-configs";
 
 export const metadata = { title: "Articles" };
@@ -14,9 +14,8 @@ export default async function ArticlesPage({ searchParams }) {
   const { state, websites, timezone } = await listContext(db, await searchParams, globalArticleList);
   const [categories, result] = await Promise.all([
     allRows(() => {
-      let query = db.from("categories").select("id, name").order("id");
-      if (state.website !== "all") query = query.eq("website_id", state.website);
-      return query;
+      const query = db.from("categories").select("id, name").order("id");
+      return filterWebsiteChoices(query, state);
     }),
     readList(
       () => {

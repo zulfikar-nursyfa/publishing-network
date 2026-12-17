@@ -1,3 +1,4 @@
+import { sitesInNetwork } from "./network-filter";
 import { z } from "zod";
 
 export const COST_CATEGORIES = [
@@ -40,7 +41,7 @@ export function reportMonths(selected, now = new Date()) {
  * network-wide entries for each active website, and the total per published article.
  * Archived websites appear only when they had costs or publications that month.
  */
-export function buildCostReport({ websites, monthCosts, entries }) {
+export function buildCostReport({ websites, monthCosts, entries, network = "all" }) {
   const active = websites.filter((site) => !site.archived_at);
   const networkTotal = entries
     .filter((entry) => !entry.website_id)
@@ -48,7 +49,8 @@ export function buildCostReport({ websites, monthCosts, entries }) {
   const share = active.length ? networkTotal / active.length : 0;
   const costs = new Map(monthCosts.map((row) => [row.website_id, row]));
 
-  const rows = websites
+  // Allocate shared charges across all active sites before narrowing the report.
+  const rows = sitesInNetwork(websites, network)
     .map((site) => {
       const month = costs.get(site.id) ?? {};
       const ai = Number(month.ai_cost_usd ?? 0);
@@ -77,7 +79,7 @@ export function buildCostReport({ websites, monthCosts, entries }) {
 
   const sum = (key) => rows.reduce((total, row) => total + row[key], 0);
   // With no active website, network costs have nobody to share them; count them in the total.
-  const total = sum("total") + (active.length ? 0 : networkTotal);
+  const total = sum("total") + (active.length || network !== "all" ? 0 : networkTotal);
   const published = sum("published");
   return {
     rows,
@@ -89,7 +91,7 @@ export function buildCostReport({ websites, monthCosts, entries }) {
       ai: sum("ai"),
       aiImages: sum("aiImages"),
       other: sum("other"),
-      networkShare: networkTotal,
+      networkShare: network === "all" ? networkTotal : sum("networkShare"),
       total,
       perArticle: published ? total / published : null,
     },

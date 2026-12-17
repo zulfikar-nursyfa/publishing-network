@@ -3,8 +3,9 @@ import { ListToolbar } from "@/components/list-controls";
 import { ListResults } from "@/components/list-results";
 import { RelativeTime } from "@/components/relative-time";
 import { WebsiteLink } from "@/components/website-link";
-import { allRows, readList } from "@/lib/lists";
-import { parseListParams, listHref } from "@/lib/list-params";
+import { websiteListContext, readList } from "@/lib/lists";
+import { listHref } from "@/lib/list-params";
+import { networkHref } from "@/lib/network-filter";
 import { websiteList } from "@/lib/list-configs";
 import { Archive, ArrowRight, ExternalLink, Globe, Plug, Plus } from "lucide-react";
 import {
@@ -30,33 +31,29 @@ function wordPressUrl(site) {
 
 export default async function WebsitesPage({ searchParams }) {
   const user = await requireUser();
-  const state = parseListParams(await searchParams, websiteList);
+  const supabase = await createClient();
+  const { state, niches } = await websiteListContext(supabase, await searchParams, websiteList);
   const showArchived = state.status === "archived";
   const showLinks = state.status === "wordpress";
-  const supabase = await createClient();
-
-  const [niches, result] = await Promise.all([
-    allRows(() => supabase.from("niches").select("id, name").order("name").order("id")),
-    readList(() => {
-      let query = supabase.from("website_list").select("*", { count: "exact" });
-      if (state.status === "archived") query = query.not("archived_at", "is", null);
-      else if (state.status === "active") query = query.is("archived_at", null);
-      if (state.problem === "budget") query = query.eq("near_budget", true);
-      if (state.problem === "traffic") query = query.not("traffic_error", "is", null);
-      return query;
-    }, state),
-  ]);
+  const result = await readList(() => {
+    let query = supabase.from("website_list").select("*", { count: "exact" });
+    if (state.status === "archived") query = query.not("archived_at", "is", null);
+    else if (state.status === "active") query = query.is("archived_at", null);
+    if (state.problem === "budget") query = query.eq("near_budget", true);
+    if (state.problem === "traffic") query = query.not("traffic_error", "is", null);
+    return query;
+  }, state);
   const websites = result.data;
 
   return (
     <>
       <PageHeader
         title="Websites"
-        description={`${result.count ?? 0} ${showArchived ? "archived " : showLinks ? "" : "active "}website${websites?.length === 1 ? "" : "s"} in the network.`}
+        description={`${result.count ?? 0} ${showArchived ? "archived " : state.status === "active" ? "active " : ""}website${result.count === 1 ? "" : "s"}.`}
         actions={
           user.isAdmin ? (
             <>
-              <ButtonLink variant="secondary" href="/connectors">
+              <ButtonLink variant="secondary" href={networkHref("/connectors", state.network)}>
                 <Plug />
                 Connectors
               </ButtonLink>
@@ -93,9 +90,11 @@ export default async function WebsitesPage({ searchParams }) {
         result={result}
         path="/websites"
         state={state}
-        title="No websites yet"
+        title={showArchived ? "No archived websites" : "No websites yet"}
         empty={
-          user.isAdmin ? (
+          showArchived ? (
+            "Archived websites appear here."
+          ) : user.isAdmin ? (
             <Link href="/websites/new">Connect a WordPress website to start publishing.</Link>
           ) : (
             "Ask an administrator to assign a website."

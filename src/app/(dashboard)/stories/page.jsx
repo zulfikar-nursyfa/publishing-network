@@ -7,7 +7,7 @@ import { ListResults } from "@/components/list-results";
 import { RelativeTime } from "@/components/relative-time";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { allRows, listContext, readList } from "@/lib/lists";
+import { allRows, filterWebsiteChoices, listContext, readList } from "@/lib/lists";
 import { listHref } from "@/lib/list-params";
 import { storyList } from "@/lib/list-configs";
 import { QueueDraftForm } from "../jobs/job-controls";
@@ -22,9 +22,8 @@ export default async function StoriesPage({ searchParams }) {
   const { state, websites, timezone } = await listContext(db, await searchParams, storyList);
   const [sources, result] = await Promise.all([
     allRows(() => {
-      let query = db.from("content_sources").select("id, name, website_id").order("name").order("id");
-      if (state.website !== "all") query = query.eq("website_id", state.website);
-      return query;
+      const query = db.from("content_sources").select("id, name, website_id").order("name").order("id");
+      return filterWebsiteChoices(query, state);
     }),
     readList(
       () => {

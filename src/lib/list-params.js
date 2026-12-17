@@ -17,6 +17,8 @@ export const enumFilter = (label, values, column, fallback = "all") => ({
   default: fallback,
 });
 
+const contextKeys = (config) => ["section", "month", "type", ...(config.contextKeys ?? [])];
+
 export function parseListParams(input, config) {
   if (config.legacyArchived && input.status === undefined && parse(z.enum(["0", "1"]), input.archived, "0") === "1")
     input = { ...input, status: "archived" };
@@ -70,7 +72,7 @@ export function parseListParams(input, config) {
       values.q ||
       values.period !== "all" ||
       Object.entries(config.filters ?? {}).some(
-        ([key]) => !["section", "month", "type"].includes(key) && values[key] !== defaults[key],
+        ([key]) => !contextKeys(config).includes(key) && values[key] !== defaults[key],
       ),
     ),
   };
@@ -91,7 +93,9 @@ export function listHref(path, state, patch = {}) {
 /** Clear filters while retaining the current section, reporting month and traffic tab. */
 export function clearListHref(path, state) {
   const context = Object.fromEntries(
-    ["section", "month", "type"].filter((key) => key in state.defaults).map((key) => [key, state[key]]),
+    contextKeys(state.config)
+      .filter((key) => key in state.defaults)
+      .map((key) => [key, state[key]]),
   );
   return listHref(path, state, { ...state.defaults, website: "all", ...context });
 }

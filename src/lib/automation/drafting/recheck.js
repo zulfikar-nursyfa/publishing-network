@@ -2,13 +2,15 @@ import "server-only";
 import { generateForJob } from "@/lib/ai/usage";
 import {
   checkVerification,
+  quotedPages,
   COPIED_WARNING,
   copiedPassages,
   copiedWarning,
   draftSentences,
   verificationSchema,
 } from "../draft-checks";
-import { collectEvidence, pageKey } from "../evidence";
+import { collectEvidence, pageKey, isListing } from "../evidence";
+import { sameReport } from "./collect";
 import { outletCount } from "../publishers";
 import { loginPage } from "../page-text";
 import { TEXT_WARNINGS, textWarnings } from "../text-checks";
@@ -16,6 +18,7 @@ import { checkedArticle } from "../warning-feedback";
 import { UNREAD_SOURCE } from "../unread-source";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
+import { duplicateToReplace, attachReplacement } from "./replacement";
 import { pickImage } from "./illustrate";
 import { bodyText } from "@/lib/publishing/content";
 import { verifyPrompt } from "./prompts";
@@ -34,6 +37,7 @@ const REPLACED = [
   "Unsupported claim: ",
   "Not checked by AI verification: ",
   "Re-check ",
+  "Registry unavailable.",
   "Shorten the headline",
   COPIED_WARNING,
   ...TEXT_WARNINGS,
@@ -70,19 +74,29 @@ async function loadArticle(db, job) {
   const [article, featured] = await Promise.all([
     db
       .from("articles")
-      .select("id, website_id, title, excerpt, body, seo_title, meta_description, category_id, status")
+      .select(
+        "id, website_id, title, excerpt, body, seo_title, meta_description, category_id, status,origin,human_edited_at,private,wp_post_id,approved_at,published_at,version",
+      )
       .eq("id", job.article_id)
       .eq("website_id", job.website_id)
       .single(),
     db
       .from("article_images")
-      .select("id", { count: "exact", head: true })
+      .select("id,updated_at,created_at,created_by,wp_media_id,focal_x,image_identity,storage_path")
       .eq("article_id", job.article_id)
-      .eq("role", "featured"),
+      .eq("website_id", job.website_id)
+      .eq("role", "featured")
+      .maybeSingle(),
   ]);
   if (article.error || featured.error) throw new Error("Could not load the article to re-check");
+  if (!EDITABLE.includes(article.data.status)) throw new PermanentJob("This article is no longer editable.");
   // Editor bodies are HTML; the verifier and text checks compare words, not markup.
-  return { ...article.data, body: bodyText(article.data.body), hasImage: featured.count > 0 };
+  return {
+    ...article.data,
+    body: bodyText(article.data.body),
+    hasImage: Boolean(featured.data),
+    featured: featured.data,
+  };
 }
 
 class UnreadableSources extends PermanentJob {
@@ -110,6 +124,9 @@ export function failedRecheckWarnings(previous = [], error, message) {
 async function recollectStep(db, job, worker, { context, read = collectEvidence }) {
   const state = structuredClone(job.state);
   delete state.image_fallback;
+  delete state.replace_featured;
+  delete state.illustration_retry;
+  delete state.pending_illustration;
   const { data: sources, error } = await db
     .from("article_sources")
     .select("url")
@@ -129,9 +146,13 @@ async function recollectStep(db, job, worker, { context, read = collectEvidence 
   const results = await Promise.all(
     urls.map(async (url) => {
       const cached = collected.get(pageKey(url));
+      if (isListing(url)) return { warning: `Re-check needs a direct article link instead of a listing: ${url}` };
       if (cached?.pasted) return { page: cached };
       try {
-        return { page: await read(url, context.sources, { robots }) };
+        const page = await read(url, context.sources, { robots });
+        if (isListing(page.url))
+          return { warning: `Re-check needs a direct article link instead of a listing: ${url}` };
+        return { page };
       } catch (error) {
         const hint = cached
           ? "Used a saved copy. Paste the current text if the page has changed."
@@ -140,7 +161,14 @@ async function recollectStep(db, job, worker, { context, read = collectEvidence 
       }
     }),
   );
-  state.recheck_evidence = results.map(({ page }) => page).filter(Boolean);
+  state.recheck_evidence = [];
+  for (const { page } of results) {
+    if (
+      page &&
+      !state.recheck_evidence.some((p) => pageKey(p.url) === pageKey(page.url) || sameReport(p.text, page.text))
+    )
+      state.recheck_evidence.push(page);
+  }
   state.recheck_skipped = [
     ...results.map(({ warning }) => warning).filter(Boolean),
     ...unique.slice(MAX_PAGES).map((url) => `Re-check did not read ${url}: it reads ${MAX_PAGES} sources at most`),
@@ -166,13 +194,21 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
       networkRulesFor(context.website),
     ),
   });
+  const supporting = new Set(quotedPages(state.verification, state.recheck_evidence));
+  const outlets = outletCount(state.recheck_evidence.filter((p) => supporting.has(p.url)));
   const copied = copiedPassages(article, state.recheck_evidence);
   const checkedAt = new Date();
   state.warnings = recheckedWarnings(
     state.warnings,
     [
       ...(state.recheck_skipped ?? []),
-      ...(networkKindFor(context.website) === "health" && outletCount(state.recheck_evidence) < 2
+      ...state.recheck_evidence
+        .filter((p) => p.registry_url)
+        .map((p) => `Registry unavailable. Check the public summary against ${p.registry_url} before approval.`),
+      ...((networkKindFor(context.website) === "health" ||
+        state.verification.sensitive ||
+        state.research?.corroboration?.required) &&
+      outlets < 2
         ? [SINGLE_SOURCE[0]]
         : []),
       ...(copied.length ? [copiedWarning(copied)] : []),
@@ -186,7 +222,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
     {
       hasCategory: Boolean(article.category_id),
       hasImage: article.hasImage,
-      outlets: outletCount(state.recheck_evidence),
+      outlets,
     },
   );
   // Kept so a reviewer's verdict on a warning saves the text and pages it came from, even after later edits.
@@ -196,33 +232,52 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   state.checked_at = checkedAt.toISOString();
   delete state.recheck_evidence;
   delete state.recheck_skipped;
-  const imageNeeded = !article.hasImage && EDITABLE.includes(article.status);
+  const replacement = await duplicateToReplace(db, article, article.featured, state);
+  if (replacement) state.replace_featured = { ...replacement, version: article.version };
+  const imageNeeded = !article.hasImage || Boolean(replacement);
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
 
-/** A source or AI image (see pickImage) for an article that still has none; failures only leave warnings. */
+/** A source or AI image (see pickImage) for a missing or reused file; failures only leave warnings. */
 async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const state = structuredClone(job.state);
   const article = await loadArticle(db, job);
-  if (article.hasImage || !EDITABLE.includes(article.status)) {
+  const prior = state.replace_featured;
+  const current = prior && (await duplicateToReplace(db, article, article.featured, state));
+  if (
+    prior
+      ? current?.id !== prior.id || current.updated_at !== prior.updated_at || prior.version !== article.version
+      : article.hasImage
+  ) {
+    delete state.replace_featured;
+    delete state.illustration_retry;
     delete state.image_fallback;
     delete state.pending_illustration;
     return { state, next: null };
   }
-  const { warnings, fallback, pending } = await pickImage(
+  const { warnings, fallback, pending, retry, visual } = await pickImage(
     { ...context, db, job, worker, article, draft: article, pages: state.checked_evidence, assertControls },
     async (image) => {
-      const { error } = await db
-        .from("article_images")
-        .insert({ ...image, article_id: article.id, website_id: article.website_id, role: "featured" });
-      if (error) throw new Error(`Could not save the image: ${error.message}`);
-      return image;
+      const latest = await loadArticle(db, job);
+      if (latest.version !== article.version) throw new Error("Article changed during illustration");
+      if (prior) {
+        const match = await duplicateToReplace(db, latest, latest.featured, state);
+        if (match?.id !== prior.id || match.updated_at !== prior.updated_at)
+          throw new Error("Image changed during illustration");
+      }
+      return attachReplacement(db, job, latest, image, prior);
     },
   );
   if (pending) return { state: { ...state, pending_illustration: pending }, next: "reillustrate" };
   delete state.image_fallback;
   delete state.pending_illustration;
   if (fallback) return { state: { ...state, image_fallback: fallback }, next: "reillustrate" };
+  if (retry) return { state: { ...state, illustration_retry: true }, next: "reillustrate" };
+  delete state.illustration_retry;
+  delete state.replace_featured;
+  if (visual) state.featured_visual = visual;
+  if (prior && warnings.length)
+    warnings.unshift("Source image not added: replace the reused featured image before approval.");
   const others = (state.warnings ?? []).filter((existing) => !IMAGE_WARNING.test(existing));
   state.warnings = [...others, ...warnings];
   return { state, next: null };
@@ -236,6 +291,8 @@ export async function syncReviewNote(db, job, warnings) {
     .from("articles")
     .update({ review_note: draftReviewNote(warnings) })
     .eq("id", job.article_id)
+    .eq("website_id", job.website_id)
+    .in("status", EDITABLE)
     .like("review_note", "AI draft. Human review is required%");
   if (error) throw new Error(`Could not update the review note: ${error.message}`);
 }

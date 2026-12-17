@@ -127,7 +127,10 @@ function primaryUrls(research, evidence) {
   const cited = new Set(research.claims.flatMap((claim) => claim.source_urls));
   return new Set(
     evidence
-      .filter((page) => cited.has(page.url) && (page.primary || page.url === research.primary_source_url))
+      .filter(
+        (page) =>
+          cited.has(page.url) && !page.registry_url && (page.primary || page.url === research.primary_source_url),
+      )
       .map((page) => page.url),
   );
 }
@@ -447,6 +450,22 @@ export function quotedPages(verification, evidence) {
 /** Worded the same whatever the verifier found; its findings are the Verification and Unsupported claim warnings. */
 export const VERIFICATION_FAILED = "AI verification did not pass";
 
+// Summaries sometimes identify the exact same multi-word name or phrase in
+// another language. Require a distinctive phrase, never just a shared number.
+function repeatsFinding(issue, claims) {
+  const quotes = [...issue.matchAll(/['"«“]([^'"»”]{12,})['"»”]/gu)].map((m) => quoteWords(m[1]));
+  return claims.some((c) => {
+    if (c.supported || !c.note) return false;
+    const note = quoteWords(c.note);
+    if (quotes.some((q) => q.split(" ").length >= 3 && note.includes(q))) return true;
+    const specific = new Set(words(issue).filter((w) => w.length >= 5));
+    return (
+      specific.size >= 8 &&
+      [...specific].filter((w) => note.split(" ").includes(w)).length >= Math.max(7, specific.size * 0.65)
+    );
+  });
+}
+
 export function checkVerification(verification, strictChecks = [], evidence, sentences) {
   // A date a quoted source sentence states covers the claim, even when another source gives its figure
   // (PM review 19 Nov). A page's publication date dates only its own part: a roundup must not give
@@ -481,8 +500,30 @@ export function checkVerification(verification, strictChecks = [], evidence, sen
   if (!verification.passed) warn("verification_failed", VERIFICATION_FAILED);
   if (verification.website_mismatch?.trim())
     warnings.push(`Verification: Check the website assignment. ${verification.website_mismatch.trim()}`);
-  for (const issue of verification.issues)
+  // A verifier may summarise its own sentence notes in issues. Only absorb references
+  // whose individual findings are present. Strict checks still see the raw issues.
+  const explained = new Map(
+    verification.checked_claims.filter((c) => !c.supported && c.note?.trim()).map((c) => [c.sentence, c.note]),
+  );
+  for (const issue of verification.issues) {
+    const refs = [
+      ...latinDigits(issue).matchAll(/\bsentences?\s+(\d+(?:\s*(?:,\s*(?:and\s+)?|&|and)\s*\d+)*)/gi),
+    ].flatMap((m) => m[1].match(/\d+/g).map(Number));
+    if (
+      !strictChecks.includes("verification_issues") &&
+      sentences &&
+      !/\b(?:also|additionally|separately)\b/i.test(issue) &&
+      (refs.length
+        ? refs.every((n) => sentences[n - 1] && explained.has(n)) &&
+          (refs.length > 1 || words(issue).some((w) => w.length >= 5 && words(explained.get(refs[0])).includes(w)))
+        : repeatsFinding(
+            issue,
+            verification.checked_claims.filter((c) => sentences[c.sentence - 1]),
+          ))
+    )
+      continue;
     warn("verification_issues", `Verification: ${sentenceNames(issue, sentences)}`);
+  }
   const checks = sentences
     ? sentences.map(({ field, text }, index) => ({
         text: field ? `[${FIELD_LABELS[field]}] ${text}` : text,

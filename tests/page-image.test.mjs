@@ -203,6 +203,14 @@ test("a generated illustration must pass visual screening before save, including
   };
   const rejected = await pickImage(options, assert.fail, deps);
   assert.equal(rejected.image, null);
+  assert.equal(rejected.retry, true);
+  const retried = await pickImage(
+    { ...options, job: { state: { pending_illustration: pending, illustration_retry: true } } },
+    assert.fail,
+    deps,
+  );
+  assert.equal(retried.retry, false);
+  options.job.state.image_fallback = "Source image not added: no suitable photo";
   assert.match(rejected.warnings[0], /editorial screening/);
   const passed = await pickImage(
     options,
@@ -213,5 +221,6 @@ test("a generated illustration must pass visual screening before save, including
     { ...deps, screen: async (_, photos) => photos[0] },
   );
   assert.equal(passed.image, pending);
-  assert.deepEqual(calls, ["cleanup", "controls", "save"]);
+  assert.deepEqual(passed.warnings, []);
+  assert.deepEqual(calls, ["cleanup", "cleanup", "controls", "save"]);
 });

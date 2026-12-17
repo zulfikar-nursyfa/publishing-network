@@ -7,6 +7,7 @@ import { recordAudit } from "@/lib/audit";
 import { requireUser, requireWebsite } from "@/lib/auth";
 
 import { generateForEditor } from "@/lib/ai/editor";
+import { approvalProblem } from "@/lib/automation/approval";
 import { GeminiError } from "@/lib/ai/gemini";
 import { seoColumns, seoSchema } from "@/lib/automation/draft-checks";
 import { textModelFor } from "@/lib/automation/drafting/context";
@@ -357,12 +358,17 @@ export async function transitionArticle(articleId, _prev, formData) {
   const note = String(formData.get("note") ?? "").trim() || null;
   if (name === "reject" && !note) return { error: "Add a note explaining why the article is rejected" };
 
+  if (name === "approve") {
+    const problem = await approvalProblem(createAdminClient(), article);
+    if (problem) return { error: problem };
+  }
   // The status filter makes the transition atomic: a concurrent change makes this update a no-op.
   const { data: updated, error } = await supabase
     .from("articles")
     .update({ status: transition.to, ...(transition.extra?.(user.id, note) ?? {}) })
     .eq("id", articleId)
     .eq("status", article.status)
+    .eq("version", article.version)
     .select("id")
     .maybeSingle();
   if (error) return { error: error.message };
@@ -395,7 +401,7 @@ export async function transitionArticle(articleId, _prev, formData) {
 /**
  * Sends the article's finished draft job through the re-check steps (see drafting/recheck.js):
  * its current sources are read again and the saved text is fact-checked, replacing the old
- * verification warnings. Missing images may also use AI screening and generation.
+ * verification warnings. Missing or reused automated images may also need screening and generation.
  */
 export async function recheckArticle(articleId) {
   const { user, article } = await loadArticle(articleId);

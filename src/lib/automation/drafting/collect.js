@@ -7,6 +7,7 @@ import {
   hostOf,
   isExcludedPublisher,
   isFetchableUrl,
+  isListing,
   isSectionPage,
   pageKey,
   SEARCH_REDIRECT_HOST,
@@ -14,6 +15,20 @@ import {
 import { storyTime } from "./context";
 import { PermanentJob } from "./errors";
 import { corroborationPrompt, searchPrompt } from "./prompts";
+
+// Near-verbatim copies across different domains do not independently corroborate a story.
+export function sameReport(a, b) {
+  const shingles = (text) => {
+    const tokens = (text ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const parts = new Set();
+    for (let i = 0; i + 6 <= tokens.length; i++) parts.add(tokens.slice(i, i + 6).join(" "));
+    return parts;
+  };
+  const left = shingles(a),
+    right = shingles(b);
+  const size = Math.min(left.size, right.size);
+  return size >= 45 && [...left].filter((x) => right.has(x)).length >= size * 0.8;
+}
 
 const MAX_CANDIDATES = 8;
 const MAX_PAGES = 5;
@@ -37,7 +52,10 @@ export function latestPublished(page) {
 
 /** True once research found no official source or second outlet (see corroboration()); asked once per job. */
 export function needsCorroboration(state) {
-  return state.research?.corroboration?.met === false && !state.corroboration_searched;
+  return (
+    (state.research?.corroboration?.met === false || state.research?.editorial?.missing_original === true) &&
+    !state.corroboration_searched
+  );
 }
 
 /** Sends the job back to collect for one search of other outlets; the evidence so far is kept. */
@@ -97,6 +115,7 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
   const known = state.evidence ?? [];
   const knownHosts = new Set(known.map((page) => hostOf(page.url)));
   const pages = [];
+  const background = [];
   const skipped = [];
 
   results.forEach((result, index) => {
@@ -109,13 +128,12 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
     const page = result.value;
     if (pages.some((existing) => pageKey(existing.url) === pageKey(page.url))) return;
     // Teaser lists, not the story: drafts were written from them (PM review 30 Nov: Big Ticket, Surfshark).
-    const path = new URL(page.url).pathname;
-    if (
-      (!page.published_at && isSectionPage(page.url)) ||
-      /^\/(?:[a-z]{2}\/)?(?:archives?|category|tags?|search|page)(?:\/|$)/i.test(path) ||
-      path === "/"
-    ) {
+    if (isListing(page.url) || (!page.published_at && isSectionPage(page.url))) {
       skipped.push({ url: page.url, reason: "A home or section page, not an article" });
+      return;
+    }
+    if ([...known, ...pages].some((other) => sameReport(other.text, page.text))) {
+      skipped.push({ url: page.url, reason: "Repeated or syndicated reporting" });
       return;
     }
     if (knownHosts.has(hostOf(page.url))) {
@@ -124,6 +142,16 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
     }
     const date = latestPublished(page);
     if (date && date.time < oldest) {
+      // An older official decision or original study can explain a fresh lead.
+      // Never let it rescue a stale lead or displace a fresh page.
+      if (
+        page.primary ||
+        /^(?:pubmed\.ncbi\.nlm\.nih\.gov|doi\.org)$/.test(hostOf(page.url)) ||
+        /\/(?:doi\/(?:abs\/|full\/)?|article\/)10\.\d{4,9}\//i.test(new URL(page.url).pathname)
+      ) {
+        background.push({ ...page, background: true });
+        return;
+      }
       skipped.push({ url: page.url, reason: `Published ${date.label}, before this story` });
       return;
     }
@@ -132,7 +160,7 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
 
   state.skipped_pages = [...(state.skipped_pages ?? []), ...skipped.map(({ url, reason }) => ({ url, reason }))];
   if (known.length) {
-    state.evidence = [...known, ...pages].slice(0, MAX_PAGES + 2);
+    state.evidence = [...known, ...pages, ...background].slice(0, MAX_PAGES + 2);
     return state;
   }
   if (!pages.length) {
@@ -159,6 +187,9 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
     throw new PermanentJob(`${summary}. Add supporting URLs and retry.`);
   }
   // Official pages first; the rest keep search order.
-  state.evidence = pages.sort((a, b) => Number(b.primary) - Number(a.primary)).slice(0, MAX_PAGES);
+  state.evidence = pages
+    .sort((a, b) => Number(b.primary) - Number(a.primary))
+    .concat(background)
+    .slice(0, MAX_PAGES);
   return state;
 }

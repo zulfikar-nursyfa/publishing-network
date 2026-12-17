@@ -65,7 +65,7 @@ test("the trial registry API keeps the study URL and separates reporting dates f
   await assert.rejects(collectEvidence(page.url, [], { requestImpl }), /mismatched/);
   await assert.rejects(
     collectEvidence(page.url, [], {
-      requestImpl: async () => ({ status: 200, body: "User-agent: *\nDisallow: /api/" }),
+      requestImpl: async () => ({ status: 200, body: "User-agent: *\nDisallow: /" }),
     }),
     /robots/,
   );

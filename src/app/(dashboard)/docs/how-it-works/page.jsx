@@ -45,15 +45,14 @@ export default function HowItWorksPage() {
             <strong>collect</strong>: search for coverage, then read the pages that can be accessed.
           </li>
           <li>
-            <strong>research</strong>: match facts to evidence and look for an official announcement or independent
-            coverage.
+            <strong>research</strong>: check the site, event date and direct evidence. Sensitive stories need two independent sources.
           </li>
           <li>
             <strong>draft</strong>: write in the website&apos;s language, using its topic, audience and niche writing
             guide.
           </li>
           <li>
-            <strong>verify</strong>: check the article against the collected pages.
+            <strong>verify</strong>: check the article against the collected pages. New drafts can receive one correction pass and another fact check.
           </li>
           <li>
             <strong>illustrate</strong> checks unused landscape images of at least 1200 × 675 pixels for relevance.
@@ -70,7 +69,7 @@ export default function HowItWorksPage() {
         <p>
           <strong>Save and re-check</strong> sends a finished job through three more steps: <strong>recollect</strong>{" "}
           (read the article&apos;s current sources), <strong>reverify</strong> (fact-check the saved article) and, when
-          the article has no image, <strong>reillustrate</strong> (adds the source&apos;s own image, or an AI one when none
+          a featured image is missing or an untouched automated draft has a duplicate, <strong>reillustrate</strong> (adds the source&apos;s own image, or an AI one when none
           can be found). The usual pause and budget
           controls apply.
         </p>

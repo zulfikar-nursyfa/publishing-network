@@ -12,6 +12,7 @@ import {
 } from "../draft-checks";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
+import { checkAngle } from "./editorial";
 import { checkExistingCoverage } from "./coverage";
 import { draftPrompt, researchPrompt, verifyPrompt } from "./prompts";
 import {
@@ -52,21 +53,25 @@ export function promptData(context, evidence, { verifying = false } = {}) {
     // The feed item can predate the draft and later edits. It is a lead, never evidence.
     story: verifying ? undefined : { title: context.story.title },
     // Pages are cited by this number (see ./sources.js).
-    evidence: fitEvidence(evidence).map(({ text, title, primary, publisher, published_at }, index) => ({
-      source: index + 1,
-      text,
-      title,
-      primary,
-      publisher,
-      published_at,
-    })),
+    evidence: fitEvidence(evidence).map(
+      ({ text, title, primary, publisher, published_at, registry_url, background }, index) => ({
+        source: index + 1,
+        text,
+        title,
+        primary,
+        publisher,
+        published_at,
+        registry_url,
+        background,
+      }),
+    ),
   });
 }
 
 /** Claims, quotes and the primary source, checked against the collected pages. Returns warnings. */
 export async function researchStep(db, job, worker, { state, data, context, model, assertControls }) {
   const coverage = await checkExistingCoverage(db, job.website_id, context.story);
-  const { duplicate_of, ...output } = await generateForJob(db, job, worker, {
+  const { duplicate_of, editorial, ...output } = await generateForJob(db, job, worker, {
     model,
     operation: "research",
     schema: researchOutputSchema,
@@ -75,18 +80,30 @@ export async function researchStep(db, job, worker, { state, data, context, mode
   });
   if (coverage[duplicate_of - 1])
     throw new PermanentJob(`This event already has an article: ${coverage[duplicate_of - 1]}`);
+  if (editorial.kind === "announcement" && !output.primary_source) editorial.missing_original = true;
+  if (!editorial.missing_original || !["news", "announcement", "education"].includes(editorial.kind))
+    checkAngle(editorial, state.evidence, context.website);
   // Give the existing second-source search its chance before enforcing corroboration failures.
   const strict = (context.strictChecks ?? []).filter(
     (key) => state.corroboration_searched || !["sensitive_second_source", "single_unofficial_source"].includes(key),
   );
   const research = researchWithUrls(output, state.evidence ?? []);
+  if (state.evidence.some((page) => page.registry_url && page.url === research.primary_source_url))
+    research.primary_source_url = null;
   const health = networkKindFor(context.website) === "health";
-  if (health) {
-    research.sensitive = true;
-    if (state.corroboration_searched) strict.push("sensitive_second_source");
-  }
-  const checked = checkResearch(research, state.evidence ?? [], strict, { verifyEachSource: health });
-  state.research = checked.research;
+  if (health) research.sensitive = true;
+  if (state.corroboration_searched) strict.push("sensitive_second_source");
+  const checked = checkResearch(research, state.evidence ?? [], strict, { verifyEachSource: true });
+  const cited = new Set(checked.research.claims.flatMap((claim) => claim.source_urls));
+  if (editorial.kind === "announcement" && !cited.has(checked.research.primary_source_url))
+    editorial.missing_original = true;
+  if (editorial.source && !cited.has(state.evidence[editorial.source - 1]?.url)) editorial.missing_original = true;
+  if (editorial.missing_original && state.corroboration_searched)
+    throw new PermanentJob(
+      "Supply the directly cited original study, registry record or issuing authority before drafting.",
+    );
+  state.research = { ...checked.research, editorial };
+  state.research_warnings = checked.warnings;
   return checked.warnings;
 }
 
@@ -121,6 +138,7 @@ export async function draftStep(db, job, worker, { state, data, context, model, 
       networkRules: networkRulesFor(context.website),
       copiedPhrases: state.copied_phrases,
       shortWords: state.short_draft_words,
+      correction: state.correction,
     }),
   });
   const checked = checkDraft(
@@ -151,20 +169,38 @@ export async function verifyStep(db, job, worker, { state, data, context, model,
     assertControls,
     prompt: verifyPrompt(data, sentences, nicheGuideFor(context.website), networkRulesFor(context.website)),
   });
-  const warnings = checkVerification(state.verification, context.strictChecks, state.evidence ?? [], sentences);
-  state.draft.sensitive ||= state.verification.sensitive || warnings.length > 0;
-  const cited = new Set([...state.draft.source_urls, ...quotedPages(state.verification, state.evidence ?? [])]);
-  if (networkKindFor(context.website) === "health") {
-    state.draft.sensitive = true;
+  const warnings = checkVerification(
+    state.verification,
+    state.correction ? context.strictChecks : [],
+    state.evidence ?? [],
+    sentences,
+  );
+  state.draft.sensitive ||= Boolean(state.correction) || state.verification.sensitive || warnings.length > 0;
+  const supported = quotedPages(state.verification, state.evidence ?? []);
+  const researched = new Set(state.research.claims.flatMap((claim) => claim.source_urls));
+  const cited = new Set([...state.draft.source_urls.filter((url) => researched.has(url)), ...supported]);
+  if (networkKindFor(context.website) === "health") state.draft.sensitive = true;
+  if (
+    state.research.primary_source_url &&
+    state.research.claims.some((c) => c.source_urls.includes(state.research.primary_source_url))
+  )
+    cited.add(state.research.primary_source_url);
+  const lead = state.evidence[state.research.editorial?.source - 1];
+  if (lead) cited.add(lead.url);
+  if (state.research.corroboration.required) {
     for (const claim of state.research.claims) for (const url of claim.source_urls) cited.add(url);
   }
   state.sources = (state.evidence ?? [])
     .filter((page) => cited.has(page.url))
-    .map(({ url, title, publisher, primary }) => ({
+    .map(({ url, title, publisher, primary, registry_url }) => ({
       url,
       title,
       publisher,
-      official: primary || url === state.research.primary_source_url,
+      official: !registry_url && (primary || url === state.research.primary_source_url),
     }));
+  for (const page of state.evidence ?? []) {
+    if (!page.registry_url || !cited.has(page.url)) continue;
+    warnings.push(`Registry unavailable. Check the public summary against ${page.registry_url} before approval.`);
+  }
   return warnings;
 }

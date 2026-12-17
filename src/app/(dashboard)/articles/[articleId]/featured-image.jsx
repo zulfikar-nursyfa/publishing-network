@@ -2,6 +2,7 @@
 
 import { startTransition } from "react";
 import { ImageIcon, Trash2 } from "lucide-react";
+import { recheckArticle } from "@/app/actions/articles";
 import { chooseFeaturedImage, removeFeaturedImage, saveFeaturedImage } from "@/app/actions/images";
 import { ActionForm, useActionStateWithNotice, SubmitButton } from "@/components/form-controls";
 import { Badge, Card } from "@/components/ui";
@@ -11,7 +12,7 @@ import { ImagePosition, cropStyle } from "./image-position";
 
 const describe = (image) => `${IMAGE_SOURCE_KINDS[image.source_kind]}${image.credit ? ` · ${image.credit}` : ""}`;
 
-export function FeaturedImage({ articleId, image, options = [], readOnly }) {
+export function FeaturedImage({ articleId, image, options = [], readOnly, canRecheck }) {
   const [state, action, pending] = useActionStateWithNotice(saveFeaturedImage.bind(null, articleId), {});
   const errors = state.fieldErrors ?? {};
 
@@ -48,6 +49,17 @@ export function FeaturedImage({ articleId, image, options = [], readOnly }) {
           </fieldset>
         </form>
       )}
+      {canRecheck && !readOnly ? (
+        <ActionForm action={recheckArticle.bind(null, articleId)} className="mt-2">
+          <SubmitButton
+            variant="secondary"
+            confirm="Check the last saved draft and its sources? Unsaved edits are excluded. A missing or reused automated image may be replaced. This uses one verification call and up to five image calls, subject to budget."
+            confirmLabel="Re-check saved draft"
+          >
+            Re-check saved draft
+          </SubmitButton>
+        </ActionForm>
+      ) : null}
       {image && !readOnly ? (
         <ActionForm action={removeFeaturedImage.bind(null, articleId)} className="mt-2">
           <SubmitButton variant="danger-outline" confirm="Remove the featured image?" confirmLabel="Remove">

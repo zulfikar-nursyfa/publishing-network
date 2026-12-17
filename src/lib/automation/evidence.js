@@ -44,6 +44,16 @@ export const isSectionPage = (value) =>
     .filter(Boolean)
     .every((part) => /^(?:\p{L}+|[a-z]{2}[-_][a-z]{2})$/iu.test(decoded(part)));
 
+export function isListing(url) {
+  const path = decoded(new URL(url).pathname);
+  return (
+    path === "/" ||
+    /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/(?:archives?|categor(?:y|ies)|tags?|search|page|authors?|contributors?|topics?|writers?|profiles?|byline|كتّاب|الكاتب|أرشيف)(?:\/|$)/iu.test(
+      path,
+    )
+  );
+}
+
 // "%D8%A7" and "%d8%a7" (or the raw Arabic letter) are the same path.
 function decoded(path) {
   try {
@@ -76,10 +86,15 @@ const BODY_CLASS =
  * page from its article-body element on, else the whole page.
  */
 export function articleHtml(html) {
-  const article = [...html.matchAll(ARTICLES)]
-    .map((match) => match[1])
-    .sort((a, b) => plainEvidence(b).length - plainEvidence(a).length)[0];
-  if (article && plainEvidence(article).length >= MIN_TEXT_LENGTH) return article;
+  const candidates = [...html.matchAll(ARTICLES)].map((match) => ({ html: match[1], text: plainEvidence(match[1]) }));
+  const article = candidates
+    .filter(
+      ({ text }) =>
+        text.length >= MIN_TEXT_LENGTH &&
+        !(text.length < 1000 && /(?:\bread more|\bcontinue reading|اقرأ المزيد)\s*[›→»…]*$/iu.test(text)),
+    )
+    .sort((a, b) => b.text.length - a.text.length)[0];
+  if (article) return article.html;
   // Every <article> is a short card and the story sits after 85 KB of menus (pressroom.toyota.com, PM review
   // 2 Dec): read without the cards, so related stories' facts stay out, and from the body so menus do not fill the cap.
   const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1];
@@ -95,6 +110,7 @@ export async function collectEvidence(
 ) {
   const deadline = Date.now() + 20_000;
   let url = new URL(value);
+  let mirrorId;
 
   // Errors name the page that refused (the publisher), not the search redirect that led there.
   try {
@@ -106,7 +122,17 @@ export async function collectEvidence(
         throw new ExcludedPublisher(`Publisher already tried: ${hostOf(url)}`);
       }
       const trial = registryId(url);
-      if (trial) return await readTrial(trial, requestImpl, robots, deadline);
+      if (trial) {
+        const record = await readTrial(trial, requestImpl, robots, deadline);
+        if (record) return record;
+        // The API may prohibit crawling. Fetch a separately attributed public summary
+        // under its own robots policy. Never present this as the government page.
+        mirrorId = trial;
+        url = new URL("https://clinicaltrials.gg/study/" + trial);
+        if (isExcludedPublisher(url, excludedHosts)) throw new ExcludedPublisher("Trial mirror already tried");
+      }
+      if (mirrorId && url.href !== "https://clinicaltrials.gg/study/" + mirrorId)
+        throw new EvidenceError("Unexpected trial mirror redirect");
       if (url.hostname !== SEARCH_REDIRECT_HOST && !(await allowedByRobots(url, requestImpl, robots))) {
         throw new EvidenceError(`${url.hostname} does not allow automated reading of this page (robots.txt)`);
       }
@@ -121,7 +147,7 @@ export async function collectEvidence(
         const retryable = response.status === 429 || response.status >= 500;
         throw new EvidenceError(`Page returned HTTP ${response.status}`, retryable);
       }
-      if (!/text\/(html|plain)/i.test(response.headers["content-type"] ?? "")) {
+      if (!/text\/(html|plain)/i.test(response.headers?.["content-type"] ?? "")) {
         throw new EvidenceError("Page is not HTML or plain text");
       }
       if (Buffer.byteLength(response.body, "utf8") > MAX_BYTES) throw pageTooLarge();
@@ -136,6 +162,24 @@ export async function collectEvidence(
       if (loginPage(plainEvidence(pageTitle), text)) throw new EvidenceError("Login page instead of the article");
       if (text.length < MIN_TEXT_LENGTH) throw new EvidenceError("Page has too little readable text");
 
+      const registryCopy = url.hostname === "clinicaltrials.gg" && url.pathname.match(/^\/study\/(NCT\d{8})\/?$/)?.[1];
+      if (registryCopy) {
+        const title = plainEvidence(pageTitle);
+        if (!title.startsWith(registryCopy + " ") || !text.slice(0, 500).includes(registryCopy))
+          throw new EvidenceError("Mismatched trial mirror record");
+        return {
+          url: url.href,
+          source_id: null,
+          publisher: "ClinicalTrials.gg (registry summary)",
+          title: title.slice(0, 250),
+          primary: false,
+          registry_url: "https://clinicaltrials.gov/study/" + registryCopy,
+          published_at: null,
+          image_url: null,
+          text,
+          accessed_at: new Date().toISOString(),
+        };
+      }
       const source = sourceForUrl(url.href, sources);
       return {
         url: url.href,

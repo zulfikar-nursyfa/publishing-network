@@ -368,6 +368,13 @@ export default async function ArticlePage({ params, searchParams }) {
             submitLabel="Save changes"
           />
           <FeaturedImage
+            canReject={
+              draftJob?.status === "succeeded" &&
+              article.origin === "automated" &&
+              !article.wp_post_id &&
+              !article.published_at &&
+              !article.private
+            }
             canRecheck={
               draftJob?.status === "succeeded" &&
               !article.human_edited_at &&

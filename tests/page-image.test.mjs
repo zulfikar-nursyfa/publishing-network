@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { pageImage } from "../src/lib/automation/page-text.js";
 import { imageCandidates, selectSourceImage } from "@/lib/automation/drafting/source-images";
+import { rejectedBefore, rememberRejected } from "@/lib/automation/drafting/rejected-images";
+import { imagePrompt } from "@/lib/automation/drafting/prompts";
 import { pickImage } from "@/lib/automation/drafting/illustrate";
 import { parseFeed } from "@/lib/automation/feed";
 import sharp from "sharp";
@@ -225,4 +227,90 @@ test("a generated illustration must pass visual screening before save, including
   assert.equal(passed.image, pending);
   assert.deepEqual(passed.warnings, []);
   assert.deepEqual(calls, ["cleanup", "cleanup", "controls", "save"]);
+});
+
+test("a rejected source stays excluded across URLs and later checks, even without visual detail", async () => {
+  const state = {};
+  const ctx = { ...context, job: { state } };
+  const choices = [{ url: "original" }];
+  const first = await photo(1200, 675);
+  const providers = {
+    used: async () => false,
+    download: async (url) => (url === "new" ? photo(1250, 675) : first),
+    generate: async () => ({ choice: 0 }),
+  };
+  await assert.rejects(selectSourceImage(ctx, choices, providers), (error) => {
+    rememberRejected(state, error.rejected);
+    return error.rejected.length === 1;
+  });
+  assert.deepEqual(Object.keys(state.rejected_images[0]).sort(), ["hashes", "identity"]);
+  const selected = await selectSourceImage(ctx, [{ url: "mirror" }, { url: "new" }], {
+    ...providers,
+    generate: async (_, __, ___, { previews }) => {
+      assert.equal(previews.length, 1);
+      return { choice: 1 };
+    },
+  });
+  assert.equal(selected.candidate.url, "new");
+});
+
+test("a repeated illustration cannot be screened back in after rejection", async () => {
+  const bytes = await photo(1200, 675);
+  const state = { pending_illustration: { storage_path: "w/a/first.jpg", hashes: [] } };
+  const deleted = [];
+  const db = {
+    rpc: async () => ({ data: false }),
+    storage: {
+      from: () => ({
+        remove: async (paths) => {
+          deleted.push(...paths);
+          return {};
+        },
+      }),
+    },
+  };
+  const ctx = { ...context, db, article: { website_id: "w", id: "a" }, job: { state } };
+  const providers = { download: async () => ({ bytes }), screen: async () => null };
+  const first = await pickImage(ctx, assert.fail, providers);
+  assert.equal(first.retry, true);
+  rememberRejected(state, first.rejected);
+  state.illustration_retry = true;
+  state.pending_illustration.storage_path = "w/a/repeated.jpg";
+  const repeated = await pickImage(ctx, assert.fail, { ...providers, screen: assert.fail });
+  assert.match(repeated.warnings[0], /already rejected/);
+  assert.equal(repeated.retry, false);
+  assert.deepEqual(deleted, ["w/a/first.jpg", "w/a/repeated.jpg"]);
+});
+
+test("a rejected photo also excludes a visually matching re-encoding and bilingual briefs differ", async () => {
+  const hashes = ["a".repeat(36)];
+  const state = { rejected_images: [{ identity: "file:other", hashes }] };
+  assert(rejectedBefore(state, Buffer.from("different bytes"), ["b" + "a".repeat(35)]));
+  assert(!rejectedBefore(state, Buffer.from("different bytes"), ["5".repeat(36)]));
+  assert.notEqual(
+    imagePrompt(context.draft, "general", false, "ar"),
+    imagePrompt(context.draft, "general", false, "en"),
+  );
+});
+
+test("a rejected legacy URL is skipped before downloading the next source", async () => {
+  const ctx = {
+    ...context,
+    job: { state: { rejected_images: [{ identity: "url:https://cdn.test/old.jpg", hashes: [] }] } },
+  };
+  const downloaded = [];
+  const selected = await selectSourceImage(
+    ctx,
+    [{ url: "https://cdn.test/old.jpg" }, { url: "https://cdn.test/new.jpg" }],
+    {
+      used: async () => false,
+      download: async (url) => {
+        downloaded.push(url);
+        return photo(1250, 675);
+      },
+      generate: async () => ({ choice: 1 }),
+    },
+  );
+  assert.equal(selected.candidate.url, "https://cdn.test/new.jpg");
+  assert.deepEqual(downloaded, [selected.candidate.url]);
 });

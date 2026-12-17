@@ -58,7 +58,10 @@ export default function ReviewingPage() {
             MB. Check Source, Credit, Alt text, Caption, Source page and Licence or usage terms. Alt text is required;
             licensed and press images also require a credit and either usage terms or a source page recording
             permission. Use <strong>Save image</strong> after editing those fields. AI images must be presented as
-            illustrations, not photographs of a real event.
+            illustrations, not photographs of a real event. On an unpublished automated draft, choose{" "}
+            <strong>Reject and replace</strong> to exclude this photo and request another within the site budget.
+            If no alternative passes review, upload a different image before approval. Choose{" "}
+            <strong>Remove image</strong> to remove it without requesting a replacement.
           </Step>
           <Step title="Check the featured image crops">
             In <strong>Image position</strong>, drag the point onto the subject or adjust the Horizontal and Vertical sliders.

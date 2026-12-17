@@ -3,7 +3,7 @@
 import { startTransition } from "react";
 import { ImageIcon, Trash2 } from "lucide-react";
 import { recheckArticle } from "@/app/actions/articles";
-import { chooseFeaturedImage, removeFeaturedImage, saveFeaturedImage } from "@/app/actions/images";
+import { chooseFeaturedImage, rejectFeaturedImage, removeFeaturedImage, saveFeaturedImage } from "@/app/actions/images";
 import { ActionForm, useActionStateWithNotice, SubmitButton } from "@/components/form-controls";
 import { Badge, Card } from "@/components/ui";
 import { IMAGE_SOURCE_KINDS } from "@/lib/validation";
@@ -12,7 +12,7 @@ import { ImagePosition, cropStyle } from "./image-position";
 
 const describe = (image) => `${IMAGE_SOURCE_KINDS[image.source_kind]}${image.credit ? ` · ${image.credit}` : ""}`;
 
-export function FeaturedImage({ articleId, image, options = [], readOnly, canRecheck }) {
+export function FeaturedImage({ articleId, image, options = [], readOnly, canRecheck, canReject }) {
   const [state, action, pending] = useActionStateWithNotice(saveFeaturedImage.bind(null, articleId), {});
   const errors = state.fieldErrors ?? {};
 
@@ -60,6 +60,17 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
           </SubmitButton>
         </ActionForm>
       ) : null}
+      {image && !readOnly && canReject && !image.wp_media_id ? (
+        <ActionForm action={rejectFeaturedImage.bind(null, articleId, image.id, image.updated_at)} className="mt-2">
+          <SubmitButton
+            variant="secondary"
+            confirm="Remove this image and look for a different one? This uses the saved draft and up to five image calls within your budget. If none pass review, the image will stay empty."
+            confirmLabel="Reject and replace"
+          >
+            Reject and replace
+          </SubmitButton>
+        </ActionForm>
+      ) : null}
       {image && !readOnly ? (
         <ActionForm action={removeFeaturedImage.bind(null, articleId)} className="mt-2">
           <SubmitButton variant="danger-outline" confirm="Remove the featured image?" confirmLabel="Remove">
@@ -80,7 +91,7 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
                     src={option.previewUrl}
                     style={cropStyle(option)}
                     alt={option.alt_text ?? ""}
-                    className="mb-2 aspect-video w-full rounded-md object-cover"
+                    className="mb-2 aspect-video w-full rounded-md object-contain"
                   />
                 ) : null}
                 <div className="mb-2 text-xs text-muted-foreground">{describe(option)}</div>

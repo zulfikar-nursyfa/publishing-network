@@ -19,6 +19,8 @@ import { UNREAD_SOURCE } from "../unread-source";
 import { networkKindFor, networkRulesFor, nicheGuideFor } from "./context";
 import { PermanentJob } from "./errors";
 import { duplicateToReplace, attachReplacement } from "./replacement";
+import { rememberRejected } from "./rejected-images";
+import { stageFeaturedCheck } from "@/lib/storage/featured-index";
 import { pickImage } from "./illustrate";
 import { bodyText } from "@/lib/publishing/content";
 import { verifyPrompt } from "./prompts";
@@ -255,9 +257,18 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
     delete state.pending_illustration;
     return { state, next: null };
   }
-  const { warnings, fallback, pending, retry, visual } = await pickImage(
-    { ...context, db, job, worker, article, draft: article, pages: state.checked_evidence, assertControls },
-    async (image) => {
+  const { warnings, fallback, pending, retry, visual, rejected } = await pickImage(
+    {
+      ...context,
+      db,
+      job,
+      worker,
+      article,
+      draft: article,
+      pages: state.checked_evidence ?? state.evidence,
+      assertControls,
+    },
+    async (image, hashes) => {
       const latest = await loadArticle(db, job);
       if (latest.version !== article.version) throw new Error("Article changed during illustration");
       if (prior) {
@@ -265,9 +276,11 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
         if (match?.id !== prior.id || match.updated_at !== prior.updated_at)
           throw new Error("Image changed during illustration");
       }
+      await stageFeaturedCheck(db, latest, image.storage_path, hashes);
       return attachReplacement(db, job, latest, image, prior);
     },
   );
+  rememberRejected(state, rejected);
   if (pending) return { state: { ...state, pending_illustration: pending }, next: "reillustrate" };
   delete state.image_fallback;
   delete state.pending_illustration;

@@ -70,3 +70,26 @@ export async function indexFeaturedImages(db, download = downloadArticleImage) {
   }
   return { checked: data.length - deferred, deferred };
 }
+
+// Stage immediately before attachment, including on a resumed create_article
+// lease. Migration 79 rechecks similarity under a lock and indexes the winner.
+export async function stageFeaturedCheck(db, article, path, hashes) {
+  const { error } = await db.from("featured_image_candidates").upsert({
+    website_id: article.website_id,
+    article_id: article.id,
+    storage_path: path,
+    hashes,
+    staged_at: new Date().toISOString(),
+  });
+  if (error) throw new Error("Could not prepare the featured image check. Try again.");
+}
+
+export async function stageFeaturedOption(db, article, option) {
+  const check = await inspectFile(
+    db,
+    { ...option, website_id: article.website_id, article_id: article.id },
+    downloadArticleImage,
+  );
+  if (!check.size_ok) throw new Error("Choose an image at least 1200×675 pixels.");
+  await stageFeaturedCheck(db, article, option.storage_path, check.hashes);
+}

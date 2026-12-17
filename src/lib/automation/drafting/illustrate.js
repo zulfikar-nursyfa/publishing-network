@@ -5,6 +5,7 @@ import { serverEnv } from "@/lib/env";
 import {
   downloadArticleImage,
   featuredImageUsedElsewhere,
+  fileIdentity,
   removeArticleImage,
   uploadUnusedFeaturedImage,
 } from "@/lib/storage/article-images";
@@ -15,6 +16,7 @@ import { featuredPreview } from "@/lib/storage/featured-quality";
 import { imageCandidates, selectSourceImage, screenPhotos } from "./source-images";
 import { networkKindFor } from "./context";
 import { DeferredJob, LostLease } from "./errors";
+import { rememberRejected, rejectedBefore } from "./rejected-images";
 import { imagePrompt } from "./prompts";
 
 /** Errors that must stop the job rather than just skip the image. */
@@ -31,6 +33,7 @@ async function sourceImage(context, candidates) {
   const { candidate, file, hashes } = await selectSourceImage(context, candidates);
   return {
     hashes,
+    identity: fileIdentity(file.bytes),
     storage_path: await uploadUnusedFeaturedImage(db, article, file),
     source_kind: "press",
     credit: candidate.credit,
@@ -40,9 +43,15 @@ async function sourceImage(context, candidates) {
   };
 }
 
-export async function aiImage(db, job, worker, article, draft, assertControls, kind) {
+async function aiImage({ db, job, worker, article, draft, assertControls, website }) {
   const model = serverEnv().GEMINI_IMAGE_MODEL;
-  const prompt = imagePrompt(draft, kind, Boolean(job.state.illustration_retry));
+  const prompt = imagePrompt(
+    draft,
+    networkKindFor(website),
+    Boolean(job.state.illustration_retry),
+    website.language,
+    Boolean(job.state.rejected_images?.length || job.state.retried_featured_image),
+  );
   const generated = await generateForJob(db, job, worker, {
     model,
     operation: "illustrate",
@@ -55,9 +64,11 @@ export async function aiImage(db, job, worker, article, draft, assertControls, k
     throw new Error("Unsupported illustration format or file over 3 MB");
   await featuredPreview(file.bytes);
   const hashes = await visualHashes(file.bytes);
+  if (rejectedBefore(job.state, file.bytes, hashes)) throw new Error("This illustration was already rejected.");
   return {
     storage_path: await uploadUnusedFeaturedImage(db, article, file),
     hashes,
+    identity: fileIdentity(file.bytes),
     source_kind: "ai_generated",
     ai_model: model,
     ai_prompt: prompt,
@@ -71,7 +82,7 @@ export async function pickImage(
   save = (image) => image,
   { source = sourceImage, generate = aiImage, screen = screenPhotos, download = downloadArticleImage } = {},
 ) {
-  const { db, job, worker, article, draft, story, website, sources, pages, assertControls } = context;
+  const { db, job, article, story, sources, pages, assertControls } = context;
   const pending = job.state.pending_illustration;
   const candidates =
     pending || job.state.illustration_retry || job.state.image_fallback ? [] : imageCandidates(story, sources, pages);
@@ -85,6 +96,7 @@ export async function pickImage(
 
   let image;
   let saving = false;
+  let fingerprint;
   try {
     if (pending) {
       if (!pending.storage_path.startsWith(`${article.website_id}/${article.id}/`))
@@ -92,32 +104,39 @@ export async function pickImage(
       image = pending;
       const { bytes } = await download(db, image.storage_path);
       const preview = await featuredPreview(bytes);
-      if (!(await screen(context, [{ preview }])))
-        throw new Error("Illustration did not pass editorial screening. Choose a relevant image.");
+      fingerprint = { identity: fileIdentity(bytes), hashes: image.hashes ?? (await visualHashes(bytes)) };
+      if (rejectedBefore(job.state, bytes, fingerprint.hashes))
+        throw new Error("This illustration was already rejected.");
+      if (!(await screen(context, [{ preview }]))) {
+        const error = new Error("Illustration did not pass editorial screening. Choose a relevant image.");
+        error.rejected = [fingerprint];
+        throw error;
+      }
       await assertControls();
     } else if (candidates.length) {
       image = await source(context, candidates);
     } else {
       // Keep only the private Storage reference between leases. Never attach an unchecked illustration.
-      return { pending: await generate(db, job, worker, article, draft, assertControls, networkKindFor(website)) };
+      return { pending: await generate(context) };
     }
-    const { hashes, ...fields } = image;
+    const { hashes = fingerprint?.hashes, identity = fingerprint?.identity, ...fields } = image;
     if (hashes?.length && (await hasVisualMatch(db, article, hashes)))
       throw new Error("This photograph is already featured with different framing.");
     saving = true;
-    const saved = await save(hashes ? fields : image);
-    return { image: saved, visual: hashes?.length ? { path: image.storage_path, hashes } : null, warnings: [] };
+    const saved = await save(image.hashes || image.identity ? fields : image, hashes);
+    return { image: saved, visual: hashes ? { path: image.storage_path, hashes, identity } : null, warnings: [] };
   } catch (error) {
     if (stopsJob(error)) throw error;
     // A failed response during attachment may have committed. Never remove a potentially attached file.
     if (image && !saving) await removeArticleImage(db, image.storage_path);
-    if (candidates.length) return { fallback: `Source image not added: ${error.message}` };
+    if (candidates.length) return { fallback: `Source image not added: ${error.message}`, rejected: error.rejected };
+    const rejected = error.rejected ?? [];
     const retry =
       !job.state.illustration_retry &&
-      /editorial screening|already featured|already used|landscape|1200×675|unsupported illustration/i.test(
+      /editorial screening|already rejected|already featured|already used|landscape|1200×675|unsupported illustration/i.test(
         error.message,
       );
-    return { image: null, retry, warnings: [...warnings, `AI image not generated: ${error.message}`] };
+    return { image: null, retry, rejected, warnings: [...warnings, `AI image not generated: ${error.message}`] };
   }
 }
 
@@ -128,7 +147,7 @@ export async function pickImage(
 export async function illustrateStep(db, job, worker, { state, context, assertControls }) {
   state.article_id ??= randomUUID();
   const article = { id: state.article_id, website_id: job.website_id };
-  const { image, warnings, fallback, pending, retry, visual } = await pickImage({
+  const { image, warnings, fallback, pending, retry, visual, rejected } = await pickImage({
     ...context,
     db,
     job,
@@ -138,6 +157,7 @@ export async function illustrateStep(db, job, worker, { state, context, assertCo
     pages: state.evidence,
     assertControls,
   });
+  rememberRejected(state, rejected);
   if (pending) {
     state.pending_illustration = pending;
     return [];

@@ -17,10 +17,11 @@ export async function featuredImageUsedElsewhere(db, websiteId, identity) {
   return data;
 }
 
+export const fileIdentity = (bytes) => `file:${createHash("md5").update(bytes).digest("hex")}`;
+
 /** The draft worker can choose another image before uploading an already used file. */
 export async function fileAlreadyFeatured(db, article, image) {
-  const checksum = createHash("md5").update(image.bytes).digest("hex");
-  const identity = `file:${checksum}`;
+  const identity = fileIdentity(image.bytes);
   if (await featuredImageUsedElsewhere(db, article.website_id, identity)) return true;
   const { data, error } = await db
     .from("article_images")

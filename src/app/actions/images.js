@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { recordAudit } from "@/lib/audit";
 import { requireUser } from "@/lib/auth";
 import { removeArticleImage, uploadArticleImage } from "@/lib/storage/article-images";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { currentImageCheck, stageFeaturedCheck, stageFeaturedOption } from "@/lib/storage/featured-index";
+import { visualHashes } from "@/lib/storage/visual-match";
 import { featuredPreview } from "@/lib/storage/featured-quality";
 import { readImageFile } from "@/lib/storage/image-file";
 import { createClient } from "@/lib/supabase/server";
@@ -50,9 +53,12 @@ export async function saveFeaturedImage(articleId, _prev, formData) {
     if (!file && !current) return { error: "Choose an image", fieldErrors: { file: "Required" } };
     if (file) {
       await featuredPreview(file.bytes, { automatic: false });
+      const hashes = await visualHashes(file.bytes);
       path = await uploadArticleImage(supabase, article, file);
+      await stageFeaturedCheck(createAdminClient(), article, path, hashes);
     }
   } catch (error) {
+    if (path) await removeArticleImage(supabase, path);
     return { error: error.message, fieldErrors: { file: error.message } };
   }
 
@@ -109,6 +115,22 @@ export async function saveFeaturedImage(articleId, _prev, formData) {
 export async function chooseFeaturedImage(articleId, imageId) {
   const { error: loadError, user, supabase, article } = await loadEditableArticle(articleId);
   if (loadError) return { error: loadError };
+  const { data: option } = await supabase
+    .from("article_images")
+    .select("storage_path")
+    .eq("website_id", article.website_id)
+    .eq("article_id", articleId)
+    .eq("id", imageId)
+    .eq("role", "option")
+    .maybeSingle();
+  if (!option) return { error: "That image is unavailable. Reload and try again." };
+  if (option.storage_path) {
+    try {
+      await stageFeaturedOption(createAdminClient(), article, option);
+    } catch {
+      return { error: "Choose a readable image at least 1200×675 pixels, or try again." };
+    }
+  }
   const { error } = await supabase.rpc("choose_article_featured_image", {
     target_article: articleId,
     option_image: imageId,
@@ -124,6 +146,41 @@ export async function chooseFeaturedImage(articleId, imageId) {
   });
   revalidatePath(`/articles/${articleId}`);
   return { ok: true, message: "Featured image changed." };
+}
+
+export async function rejectFeaturedImage(articleId, imageId, updatedAt) {
+  const { error: loadError, user, supabase, article, current } = await loadEditableArticle(articleId);
+  if (loadError) return { error: loadError };
+  if (!current || current.id !== imageId || current.updated_at !== updatedAt)
+    return { error: "The featured image changed. Reload and try again." };
+  const admin = createAdminClient();
+  let hashes = [];
+  if (current.storage_path) {
+    try {
+      hashes = (await currentImageCheck(admin, article, current)).hashes;
+    } catch {
+      return { error: "Could not check this image for reuse. Try again." };
+    }
+  }
+  const { data: jobId, error } = await admin.rpc("reject_article_featured_image", {
+    target_website: article.website_id,
+    target_article: articleId,
+    target_image: current.id,
+    expected_update: current.updated_at,
+    visual_hashes: hashes,
+  });
+  if (error) return { error: error.message };
+  await removeArticleImage(supabase, current.storage_path);
+  await recordAudit({
+    action: "article.image_rejected",
+    entityType: "article",
+    entityId: articleId,
+    websiteId: article.website_id,
+    actorId: user.id,
+    details: { image_id: current.id, job_id: jobId },
+  });
+  revalidatePath(`/articles/${articleId}`);
+  return { ok: true, message: "Image rejected. A different image will be selected if one passes review." };
 }
 
 export async function removeFeaturedImage(articleId) {

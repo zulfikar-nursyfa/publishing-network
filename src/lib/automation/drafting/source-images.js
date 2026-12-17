@@ -1,7 +1,8 @@
 import "server-only";
 import { featuredPreview, MIN_HEIGHT, MIN_WIDTH } from "@/lib/storage/featured-quality";
 import { matchingPhotos, visualHashes } from "@/lib/storage/visual-match";
-import { fileAlreadyFeatured } from "@/lib/storage/article-images";
+import { rejectedBefore } from "./rejected-images";
+import { fileAlreadyFeatured, fileIdentity } from "@/lib/storage/article-images";
 import { z } from "zod";
 import { generateForJob } from "@/lib/ai/usage";
 import { sniffImage } from "@/lib/storage/image-file";
@@ -72,13 +73,17 @@ export async function selectSourceImage(
   candidates,
   { download = fetchPublicImage, generate = generateForJob, used = fileAlreadyFeatured, similar = matchingPhotos } = {},
 ) {
-  const results = await Promise.allSettled(candidates.map((candidate) => readCandidate(candidate, download)));
+  const available = candidates.filter(
+    ({ url }) => !context.job?.state?.rejected_images?.some((item) => item.identity === `url:${url}`),
+  );
+  const results = await Promise.allSettled(available.map((candidate) => readCandidate(candidate, download)));
   const shortlist = [];
   for (const result of results) {
     if (!result.value) continue;
     if (await used(context.db, context.article, result.value.file)) continue;
     if (shortlist.some((item) => item.file.bytes.equals(result.value.file.bytes))) continue;
     const hashes = await visualHashes(result.value.file.bytes);
+    if (rejectedBefore(context.job?.state, result.value.file.bytes, hashes)) continue;
     shortlist.push({ ...result.value, hashes });
   }
   const duplicates = await similar(
@@ -90,6 +95,10 @@ export async function selectSourceImage(
   if (!choices.length)
     throw new Error(`No unused landscape PNG, JPEG or WebP at least ${MIN_WIDTH}×${MIN_HEIGHT} and under 3 MB`);
   const chosen = await screenPhotos(context, choices, generate);
-  if (!chosen) throw new Error("No source image clearly illustrates this article");
+  if (!chosen) {
+    const error = new Error("No source image clearly illustrates this article");
+    error.rejected = choices.map(({ file, hashes }) => ({ identity: fileIdentity(file.bytes), hashes }));
+    throw error;
+  }
   return chosen;
 }

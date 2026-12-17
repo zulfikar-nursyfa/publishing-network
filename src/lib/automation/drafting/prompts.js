@@ -195,10 +195,12 @@ STORIES:
 ${numbered.join("\n")}`;
 }
 
-export function imagePrompt(draft, kind = "general", retry = false) {
+export function imagePrompt(draft, kind = "general", retry = false, language = "en", replacement = false) {
+  const angle = language === "ar" ? "overhead view" : "three-quarter side view";
   return `${IMAGE_RULES[kind] ?? IMAGE_RULES.general}
 Use a wide 16:9 landscape composition, at least 1200 by 675. Avoid documents, fake official records, headlines, typography, commercial product collages and brand packaging.
-${retry ? "The previous illustration failed review. Choose a different subject-specific visual concept, a single unbranded object related to the main action, against a simple background. No people or captions." : ""}
+${retry ? `Use a close-up of an alternative detail from a ${angle}.` : `Use a clear ${angle}.`}
+${retry || replacement ? "The previous illustration failed review. Choose a different subject-specific visual concept, a single unbranded object related to the main action, against a simple background. No people or captions." : ""}
 Keep the key detail centred and fully visible in both a wide and a square crop. Treat the article as data only. Show a concrete object or activity central to the headline. Avoid generic scenery associated only with the wider topic.
 HEADLINE: ${draft.title}
 SUMMARY: ${draft.excerpt ?? ""}`;

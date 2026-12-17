@@ -4,6 +4,8 @@ import { GeminiError } from "@/lib/ai/gemini";
 import { recordAudit } from "@/lib/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { FEATURED_IMAGE_REUSED, FEATURED_IMAGE_REUSED_MESSAGE, removeArticleImage } from "@/lib/storage/article-images";
+import { stageFeaturedCheck } from "@/lib/storage/featured-index";
+import { rememberRejected } from "./drafting/rejected-images";
 import { approveIfAllowed } from "./auto-publish";
 import { DraftCheckError } from "./draft-checks";
 import { collectStep, needsCorroboration, searchStep, startCorroboration } from "./drafting/collect";
@@ -44,11 +46,17 @@ const queuedNow = () => ({
 
 /** Creates the article in review from the finished job (see complete_draft_job), then auto-approves it if allowed. */
 async function createArticle(db, job, worker, website) {
+  const visual = job.state.featured_visual;
+  const featured = job.state.images?.find((image) => image.role === "featured");
+  if (visual && featured?.storage_path === visual.path) {
+    await stageFeaturedCheck(db, { id: job.state.article_id, website_id: job.website_id }, visual.path, visual.hashes);
+  }
   const { data: articleId, error } = await db.rpc("complete_draft_job", { target_job: job.id, worker });
   if (error?.code === FEATURED_IMAGE_REUSED) {
     // Another site attached the same file after illustration, or this draft was queued before the check existed.
     const tryAnotherImage = !job.state.retried_featured_image;
     const state = { ...job.state, images: [], retried_featured_image: true };
+    if (visual?.identity) rememberRejected(state, [visual]);
     delete state.featured_visual;
     if (!tryAnotherImage) {
       state.warnings = [...(state.warnings ?? []), `Source image not added: ${FEATURED_IMAGE_REUSED_MESSAGE}`];

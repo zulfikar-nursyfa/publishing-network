@@ -10,6 +10,7 @@ export function outletCount(pages) {
   const groups = [];
   for (const page of pages) {
     const keys = new Set(["host:" + publisherDomain(page.url)]);
+    if (/^(?:www\.)?clinicaltrials\.(?:gov|gg)$/.test(new URL(page.url).hostname)) keys.add("registry:clinicaltrials");
     const name = page.publisher?.trim().toLowerCase().replace(/\s+/g, " ");
     if (name) keys.add("name:" + name);
     if (page.source_id) keys.add("id:" + page.source_id);

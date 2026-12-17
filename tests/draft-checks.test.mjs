@@ -596,7 +596,6 @@ test("warnings name the field of each flagged sentence (PM review 12 Nov)", () =
     sentences,
   );
   assert.deepEqual(warnings, [
-    'Verification: the meta description "The surplus hit a record." calls the surplus a record.',
     "Not checked by AI verification: [headline] Russia posts a trade surplus",
     'Unsupported claim: [meta description] The surplus hit a record. (the meta description "The surplus hit a record." adds a record)',
   ]);
@@ -740,6 +739,14 @@ test("the AI cites pages by number and jobs keep URLs", () => {
   assert.ok(!JSON.stringify(responseSchema(verificationSchema)).includes("source_urls"));
 
   const output = researchOutputSchema.parse({
+    editorial: {
+      kind: "news",
+      source: 1,
+      date: "2026-12-17",
+      quote: statement,
+      reason: "An original announcement",
+      missing_original: false,
+    },
     angle: "What the new route means for regional travellers",
     claims: [1, 2, 9].map((source) => ({
       claim: statement,

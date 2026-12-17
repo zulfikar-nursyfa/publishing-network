@@ -298,7 +298,10 @@ export default async function JobPage({ params, searchParams }) {
               <Badge tone={verification.passed ? "green" : "red"} dot>
                 {verification.passed ? "Passed, awaiting human review" : "Needs attention"}
               </Badge>
-              {verification.issues.length ? (
+              {verification.issues.length &&
+              !job.state.warnings?.some((w) =>
+                /^(Verification:|Unsupported claim:|Not checked by AI verification:)/.test(w),
+              ) ? (
                 <ul className="mt-3 list-disc space-y-1.5 ps-5 text-sm">
                   {verification.issues.map((issue, i) => (
                     <li key={i} dir="auto">

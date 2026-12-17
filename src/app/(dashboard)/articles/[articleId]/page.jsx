@@ -319,6 +319,15 @@ export default async function ArticlePage({ params, searchParams }) {
             submitLabel="Save changes"
           />
           <FeaturedImage
+            canRecheck={
+              draftJob?.status === "succeeded" &&
+              !article.human_edited_at &&
+              !article.wp_post_id &&
+              !article.private &&
+              !article.approved_at &&
+              !article.published_at &&
+              article.status === "in_review"
+            }
             articleId={articleId}
             image={withPreview.find((row) => row.role === "featured") ?? null}
             options={withPreview.filter((row) => row.role === "option")}

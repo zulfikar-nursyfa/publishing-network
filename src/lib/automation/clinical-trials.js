@@ -9,15 +9,20 @@ export function registryId(url) {
 // Keep the public citation. A registry entry describes a study and cannot establish efficacy on its own.
 export async function readTrial(id, request, robots, deadline) {
   const api = new URL("https://clinicaltrials.gov/api/v2/studies/" + id);
-  if (!(await allowedByRobots(api, request, robots)))
-    throw new EvidenceError("ClinicalTrials.gov API blocked by robots.txt");
+  if (!(await allowedByRobots(api, request, robots))) return null;
   const response = await request(api, Math.max(1, deadline - Date.now()), "application/json");
+  if ([401, 403, 429].includes(response.status)) return null;
   if (response.status !== 200)
     throw new EvidenceError(
       `Trial registry returned HTTP ${response.status}`,
       response.status === 429 || response.status >= 500,
     );
   if (Buffer.byteLength(response.body) > MAX_BYTES) throw pageTooLarge();
+  if (
+    /^\s*</.test(response.body) &&
+    /captcha|checking your browser|verify you are human|just a moment/i.test(response.body)
+  )
+    return null;
   let study;
   try {
     study = JSON.parse(response.body);

@@ -8,6 +8,8 @@ import { approveIfAllowed } from "./auto-publish";
 import { DraftCheckError } from "./draft-checks";
 import { collectStep, needsCorroboration, searchStep, startCorroboration } from "./drafting/collect";
 import { advance, budgetGuard, loadJobContext, textModelFor } from "./drafting/context";
+import { checkExistingCoverage } from "./drafting/coverage";
+import { requestCorrection } from "./drafting/editorial";
 import { DeferredJob, LostLease, PermanentJob } from "./drafting/errors";
 import { illustrateStep } from "./drafting/illustrate";
 import { failedRecheckWarnings, RECHECK_STEPS, syncReviewNote } from "./drafting/recheck";
@@ -47,6 +49,7 @@ async function createArticle(db, job, worker, website) {
     // Another site attached the same file after illustration, or this draft was queued before the check existed.
     const tryAnotherImage = !job.state.retried_featured_image;
     const state = { ...job.state, images: [], retried_featured_image: true };
+    delete state.featured_visual;
     if (!tryAnotherImage) {
       state.warnings = [...(state.warnings ?? []), `Source image not added: ${FEATURED_IMAGE_REUSED_MESSAGE}`];
     }
@@ -65,10 +68,18 @@ async function createArticle(db, job, worker, website) {
       tags: tags ?? [],
     })
     .eq("id", articleId)
+    .eq("website_id", job.website_id)
+    .eq("status", "in_review")
+    .is("human_edited_at", null)
     .is("seo_title", null);
   const official = (job.state.sources ?? []).filter((source) => source.official).map((source) => source.url);
   if (official.length)
-    await db.from("article_sources").update({ official: true }).eq("article_id", articleId).in("url", official);
+    await db
+      .from("article_sources")
+      .update({ official: true })
+      .eq("website_id", job.website_id)
+      .eq("article_id", articleId)
+      .in("url", official);
   await recordAudit({
     action: "automation.draft_created",
     entityType: "article",
@@ -89,7 +100,10 @@ async function createArticle(db, job, worker, website) {
 
 async function runStep(db, job, worker) {
   const context = await loadJobContext(db, job, worker);
-  if (job.step === "create_article") return createArticle(db, job, worker, context.website);
+  if (job.step === "create_article") {
+    await checkExistingCoverage(db, job.website_id, context.story, job.state.draft);
+    return createArticle(db, job, worker, context.website);
+  }
 
   const model = textModelFor(context);
   const assertControls = budgetGuard(db, job, worker);
@@ -128,6 +142,11 @@ async function runStep(db, job, worker) {
   }
   // Without an official source or second outlet, research is redone after one more search,
   // so this pass's warnings are dropped. Otherwise warnings go into the review note.
+  if (job.step === "verify") {
+    if (requestCorrection(state, warnings)) redraft = true;
+    else if (state.verification.website_mismatch?.trim())
+      throw new PermanentJob(`Check the website assignment: ${state.verification.website_mismatch}`);
+  }
   const corroborate = job.step === "research" && needsCorroboration(state);
   if (corroborate) startCorroboration(state);
   else if (!redraft) state.warnings = [...new Set([...(state.warnings ?? []), ...warnings])];
@@ -137,7 +156,7 @@ async function runStep(db, job, worker) {
     ? "draft"
     : corroborate
       ? "collect"
-      : state.image_fallback || state.pending_illustration
+      : state.image_fallback || state.pending_illustration || state.illustration_retry
         ? "illustrate"
         : writing.next;
   return advance(db, job, worker, { state, step, ...queuedNow() });

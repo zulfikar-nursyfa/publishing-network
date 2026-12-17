@@ -253,7 +253,7 @@ export function ArticleForm({
               name="intent"
               value="recheck"
               pendingLabel="Saving…"
-              confirm="Save your edits and fact-check the article against its sources? This uses one AI call. If the article has no image, screening and generation may use two more."
+              confirm="Save your edits and fact-check the article against its sources? This uses one verification call. A missing or reused automated image may need up to five extra calls for screening and generation, subject to budget."
               confirmLabel="Save and re-check"
             >
               <RefreshCw />

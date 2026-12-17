@@ -48,10 +48,24 @@ export function unsourcedFigures(article, evidence) {
   // A source can write a time as noon or midnight without spelling out the digits of 12:00.
   const sourceWords = sources.join("\n").toLowerCase();
   const hasRamadanCity = /العاشر من رمضان/u.test(sourceWords);
-  const numericText = text.replace(/\b12:00\s*([ap])\.?m\.?\b/gi, (time, meridiem) => {
-    const equivalent = meridiem.toLowerCase() === "p" ? /\bnoon\b|ظهرًا|ظهراً/u : /\bmidnight\b|منتصف الليل/u;
-    return equivalent.test(sourceWords) ? "" : time;
-  });
+  // Only accept a derived interval when both endpoints are stated in the same source and draft.
+  const intervalText = text.replace(/\b(\d{2,3})[- ]year (?=span\b|period\b|interval\b)/gi, (label, n) =>
+    sources.some((source) =>
+      [...source.matchAll(/\b((?:19|20)\d\d)\s+(?:and|to|through)\s+((?:19|20)\d\d)\b/gi)].some(
+        ([, from, to]) => Number(to) - Number(from) === Number(n) && text.includes(from) && text.includes(to),
+      ),
+    )
+      ? ""
+      : label,
+  );
+  const numericText = intervalText
+    .replace(/\b50\s*(?:percent|%)\s+(?:drop|decrease|decline|reduction)\b/gi, (term) =>
+      /\b(?:halved|fell by half)\b/.test(sourceWords) ? "" : term,
+    )
+    .replace(/\b12:00\s*([ap])\.?m\.?\b/gi, (time, meridiem) => {
+      const equivalent = meridiem.toLowerCase() === "p" ? /\bnoon\b|ظهرًا|ظهراً/u : /\bmidnight\b|منتصف الليل/u;
+      return equivalent.test(sourceWords) ? "" : time;
+    });
   const used = figures(hasRamadanCity ? numericText.replace(/\b10th of Ramadan\b/gi, "") : numericText).filter(
     (figure) => figure.length > 1 && !written.has(figure),
   );
@@ -370,7 +384,12 @@ const EN_SUPERLATIVES = [
 /** Claims of size, records, rankings or firsts ("largest", "top four") that no source makes. */
 export function addedSuperlatives(article, evidence) {
   const sources = normalise(sourceText(evidence));
-  const text = readerText(article).replace(/(?:الجزء|الأخ|شقيق(?:ه|ها)) الأكبر/gu, "");
+  const text = readerText(article)
+    .replace(
+      /\b(?:to|can|could|will|would|should|must) record\b(?![- ](?:breaking|highs?|lows?|levels?)\b)|\b(?:medical|patient|health|electronic|criminal|public|school|personal health) record\b/giu,
+      "",
+    )
+    .replace(/(?:الجزء|الأخ|شقيق(?:ه|ها)) الأكبر/gu, "");
   return SUPERLATIVES.flatMap((pattern) => text.match(pattern) ?? [])
     .map((term) => normalise(term))
     .filter(
@@ -475,7 +494,9 @@ const MODE_WORDS =
 export function droppedFormat(article, evidence) {
   if (MODE_WORDS.test(readerText(article))) return [];
   const sources = sourceText(evidence);
-  return [...new Set(DELIVERY_MODES.flatMap((pattern) => sources.match(pattern) ?? []).map(normalise))];
+  const modes = DELIVERY_MODES.flatMap((pattern) => sources.match(pattern) ?? []).map(normalise);
+  const streaming = /\b(?:netflix|streaming service|reality show)\b|نتفليكس|منصة البث/iu.test(readerText(article));
+  return [...new Set(modes.filter((mode) => !streaming || !/^online program(?:me)?s?$/.test(mode)))];
 }
 
 // Words that say something happened, or who did it, flagged in English drafts.
@@ -521,7 +542,7 @@ const ACTIONS = [
 const FIRST_OF =
   /\bopening (?=(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) )?(?:cycle|round|edition|season|session|phase|stage|batch|cohort|day|week|month|quarter|year|remarks|speech|address|keynote)s?\b)/giu;
 const OTHER_SENSES =
-  /\b(?:opening (?=settings\b|at \p{Sc})|signs? (?=of\b)|complete (?=(?:blood count|history|record|list|picture|data)\b)|secure (?=(?:website|portal|environment|connection)\b)|established (?=(?:risk factors?|guidelines|evidence)\b)|complete (?=waiver\b)|completed (?=months\b)|established (?=support networks?\b))|\b(?:does|did) not establish\b/giu;
+  /\b(?:opening (?=settings\b|at \p{Sc})|signs? (?=of\b)|complete (?=(?:blood count|history|record|list|picture|data)\b)|secure (?=(?:website|portal|environment|connection)\b)|established (?=(?:risk factors?|guidelines|evidence|applications?|public health recommendations?|clinical practice|standards? of care|treatments?)\b)|complete (?=waiver\b)|completed (?=months\b)|established (?=support networks?\b))|\b(?:does|did) not establish\b/giu;
 
 /** "Signed", "launched", "attended", "toured": outcomes, roles and presence no source states. */
 export function addedActions(article, evidence) {
@@ -632,9 +653,21 @@ export function unsourcedDates(article, evidence) {
   for (const page of evidence) if (publishedKey(page)) known.add(publishedKey(page));
   const knownYears = new Set(monthYearsIn(sources).map(({ key }) => key));
   for (const page of evidence) {
-    const date = page.published_at && new Date(page.published_at);
+    // A dated byline can anchor "last December" even when structured metadata is absent.
+    const byline = (page.text ?? "")
+      .slice(0, 200)
+      .match(
+        /\b(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}(?=\s+(?:Share|By|Updated)\b)/i,
+      )?.[0];
+    const date = page.published_at ? new Date(page.published_at) : byline && new Date(byline + " UTC");
     if (!date || Number.isNaN(date.getTime())) continue;
     knownYears.add(`${date.getUTCMonth()}-${date.getUTCFullYear()}`);
+    for (const match of (page.text ?? "").matchAll(
+      /\blast (January|February|March|April|May|June|July|August|September|October|November|December)\b/gi,
+    )) {
+      const month = monthIndex(match[1]);
+      knownYears.add(`${month}-${date.getUTCFullYear() - Number(month >= date.getUTCMonth())}`);
+    }
     if (/\blast month\b|الشهر الماضي/iu.test(page.text)) {
       const previous = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1));
       knownYears.add(`${previous.getUTCMonth()}-${previous.getUTCFullYear()}`);
@@ -705,7 +738,15 @@ const MEDICAL_REVIEW = [
 ];
 
 export const medicalReviewClaims = (article) =>
-  MEDICAL_REVIEW.flatMap((pattern) => readerText(article).match(pattern) ?? []);
+  MEDICAL_REVIEW.flatMap(
+    (pattern) =>
+      readerText(article)
+        .replace(
+          /(?:ي[ُ]?وصى|ي[ُ]?نصح|ننصح|نوصي|تنصح|ينصحون|توصي|المبادرة|القيام)\s+بمراجعة (?:الطبيب|طبيب)(?!\p{L})/gu,
+          "",
+        )
+        .match(pattern) ?? [],
+  );
 
 // Telling the reader to start, stop or change a medicine or dose, or a dose with a schedule.
 const DOSING = [

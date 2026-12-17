@@ -1,3 +1,5 @@
+import { approvalProblem } from "./approval";
+
 /**
  * Why an automated article must still go to a person. Empty means it may skip review: the site is
  * in automatic mode, its category allows auto-publish, and the draft is not sensitive, is
@@ -25,11 +27,23 @@ export async function approveIfAllowed(db, { job, website, articleId }) {
         .from("categories")
         .select("auto_publish_allowed")
         .eq("id", categoryId)
+        .eq("website_id", job.website_id)
         .is("archived_at", null)
         .maybeSingle()
     : { data: null };
   if (reviewReasons({ website, category, state: job.state }).length) return false;
 
+  const current = await db
+    .from("articles")
+    .select("id,website_id,origin,version,category_id")
+    .eq("website_id", job.website_id)
+    .eq("id", articleId)
+    .eq("status", "in_review")
+    .eq("origin", "automated")
+    .is("human_edited_at", null)
+    .maybeSingle();
+  if (current.error || current.data?.category_id !== categoryId || (await approvalProblem(db, current.data)))
+    return false;
   const { data, error } = await db
     .from("articles")
     .update({
@@ -38,6 +52,9 @@ export async function approveIfAllowed(db, { job, website, articleId }) {
       review_note: "Auto-approved: the category allows auto-publish and every automated check passed.",
     })
     .eq("id", articleId)
+    .eq("website_id", job.website_id)
+    .eq("version", current.data.version)
+    .is("human_edited_at", null)
     .eq("status", "in_review")
     .select("id")
     .maybeSingle();

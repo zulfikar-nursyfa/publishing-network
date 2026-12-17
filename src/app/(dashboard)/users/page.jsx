@@ -26,12 +26,18 @@ export default async function UsersPage({ searchParams }) {
   const currentUser = await requireAdmin();
   const supabase = await createClient();
 
-  const { state, websites } = await listContext(supabase, await searchParams, userList);
+  const {
+    state,
+    websites: filteredWebsites,
+    allWebsites: websites,
+  } = await listContext(supabase, await searchParams, userList);
   const result = await readList(
     () =>
       supabase
         .from("profiles")
-        .select(state.website !== "all" ? "*, website_members!inner(website_id)" : "*", { count: "exact" }),
+        .select(state.network !== "all" || state.website !== "all" ? "*, website_members!inner(website_id)" : "*", {
+          count: "exact",
+        }),
     state,
   );
   const profiles = result.data;
@@ -71,7 +77,7 @@ export default async function UsersPage({ searchParams }) {
         <InviteForm websites={websites ?? []} />
       </Card>
 
-      <ListToolbar path="/users" state={state} websites={websites} searchLabel="Search name or email" />
+      <ListToolbar path="/users" state={state} websites={filteredWebsites} searchLabel="Search name or email" />
       <SectionHeading title="Team" description={`${result.count ?? 0} member${profiles?.length === 1 ? "" : "s"}`} />
       <ListResults
         result={result}

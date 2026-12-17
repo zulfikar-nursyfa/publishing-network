@@ -1,3 +1,4 @@
+import { networkParam } from "@/lib/network-filter";
 import { allRows } from "@/lib/lists";
 import { requireAdmin } from "@/lib/auth";
 import { buildCostReport, monthParam } from "@/lib/cost-report";
@@ -6,10 +7,12 @@ import { createClient } from "@/lib/supabase/server";
 
 const round = (value) => (value === null ? null : Number(value.toFixed(4)));
 
-async function costRows(db, month) {
+async function costRows(db, month, network) {
   const [{ data: websites, error }, { data: monthCosts, error: costError }, { data: entries, error: entryError }] =
     await Promise.all([
-      allRows(() => db.from("websites").select("id, name, archived_at").order("id")).then((data) => ({ data })),
+      allRows(() => db.from("websites").select("id, name, archived_at, niche:niches(network_id)").order("id")).then(
+        (data) => ({ data }),
+      ),
       allRows(() => db.rpc("website_month_costs", { target_month: `${month}-01` }).order("website_id")).then(
         (data) => ({ data }),
       ),
@@ -19,7 +22,7 @@ async function costRows(db, month) {
     ]);
   const failure = error ?? costError ?? entryError;
   if (failure) throw new Error(failure.message);
-  const { rows, totals } = buildCostReport({ websites, monthCosts, entries });
+  const { rows, totals } = buildCostReport({ websites, monthCosts, entries, network });
   const columns = [
     { key: "name", label: "Website" },
     { key: "published", label: "Published" },
@@ -32,7 +35,7 @@ async function costRows(db, month) {
     { key: "total", label: "Total (USD)" },
     { key: "perArticle", label: "Per published article (USD)" },
   ];
-  const data = [...rows, { ...totals, name: "All websites" }].map((row) =>
+  const data = [...rows, { ...totals, name: network === "all" ? "All websites" : "Network total" }].map((row) =>
     Object.fromEntries(columns.map(({ key }) => [key, typeof row[key] === "number" ? round(row[key]) : row[key]])),
   );
   return toCsv(columns, data);
@@ -76,7 +79,10 @@ export async function GET(request) {
   const month = monthParam(params.get("month"));
   const db = await createClient();
   try {
-    const csv = type === "articles" ? await articleRows(db, month) : await costRows(db, month);
+    const csv =
+      type === "articles"
+        ? await articleRows(db, month)
+        : await costRows(db, month, networkParam(params.get("network")));
     return new Response(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",

@@ -1,3 +1,4 @@
+import { sitesInNetwork } from "./network-filter";
 import { allRows } from "@/lib/list-query";
 
 export const STATUS_COLUMNS = [
@@ -131,9 +132,15 @@ export function buildStatusReport({ websites, counts, articles, jobs, sources })
 }
 
 /** Reads the current status with the caller's client, so editors only see their websites. */
-export async function loadStatusReport(db) {
+export async function loadStatusReport(db, network = "all") {
   const [websites, counts, articles, jobs, sources] = await Promise.all([
-    allRows(() => db.from("websites").select("id, name, archived_at, traffic_error").order("name").order("id")),
+    allRows(() =>
+      db
+        .from("websites")
+        .select("id, name, niche:niches(network_id), archived_at, traffic_error")
+        .order("name")
+        .order("id"),
+    ),
     allRows(() => db.rpc("website_status_counts").order("website_id").order("kind").order("origin").order("status")),
     allRows(() =>
       db
@@ -159,5 +166,5 @@ export async function loadStatusReport(db) {
         .order("id"),
     ),
   ]);
-  return buildStatusReport({ websites, counts, articles, jobs, sources });
+  return buildStatusReport({ websites: sitesInNetwork(websites, network), counts, articles, jobs, sources });
 }

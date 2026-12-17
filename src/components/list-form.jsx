@@ -16,10 +16,12 @@ export function ListForm({ path, children, className }) {
       aria-busy={pending}
       onChange={(event) => {
         const field = event.target;
-        if (field.name === "website") {
-          for (const name of ["category", "source"]) {
+        const changingNetwork = field.name === "network" && field.value !== "all";
+        if (field.name === "website" || changingNetwork) {
+          const fields = changingNetwork ? ["website", "niche", "source", "category"] : ["category", "source"];
+          for (const name of fields) {
             const dependent = event.currentTarget.elements.namedItem(name);
-            if (dependent) dependent.value = "all";
+            if (dependent && (dependent.type === "hidden" || dependent.dataset.siteFilter)) dependent.value = "all";
           }
         }
         if (field.tagName === "SELECT" && !(field.name === "period" && field.value === "custom"))

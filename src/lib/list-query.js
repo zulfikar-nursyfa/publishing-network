@@ -37,6 +37,11 @@ export function applyListQuery(query, state, timezone = "UTC") {
 }
 
 export async function readList(makeQuery, state, timezone = "UTC") {
+  // An empty network has no matching rows, including on lists with nullable website IDs.
+  if (state.config.filters?.network?.groups?.[state.network]?.length === 0) {
+    state.page = 1;
+    return { data: [], count: 0, error: null };
+  }
   const run = () =>
     applyListQuery(makeQuery(), state, timezone).range((state.page - 1) * state.size, state.page * state.size - 1);
   let result = await run();

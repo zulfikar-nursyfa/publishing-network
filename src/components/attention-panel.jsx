@@ -1,3 +1,4 @@
+import { networkHref } from "@/lib/network-filter";
 import Link from "next/link";
 import { Alert, Badge, Card } from "./ui";
 import { allRows } from "@/lib/lists";
@@ -6,7 +7,7 @@ import { dateBounds, listHref, parseListParams } from "@/lib/list-params";
 import { activeFeedErrors } from "@/lib/feed-health";
 import { DraftJobState } from "./draft-job-state";
 
-export async function AttentionPanel({ db }) {
+export async function AttentionPanel({ db, scope, network }) {
   const failed = parseListParams(recentFailedJobs, failedJobList);
   const { from, to } = dateBounds(failed);
   const definitions = [
@@ -38,6 +39,7 @@ export async function AttentionPanel({ db }) {
         .select("id", { count: "exact", head: true })
         .eq("near_budget", true)
         .is("archived_at", null),
+      "id",
     ],
     [
       "Enabled feeds with errors",
@@ -54,21 +56,24 @@ export async function AttentionPanel({ db }) {
         .select("id", { count: "exact", head: true })
         .not("traffic_error", "is", null)
         .is("archived_at", null),
+      "id",
     ],
   ];
   const [results, { data: waiting = [], error: waitingError, count: waitingCount }, slots, names] = await Promise.all([
-    Promise.all(definitions.map(([, , query]) => query)),
-    db
-      .from("job_list")
-      .select("*", { count: "exact" })
-      .eq("status", "queued")
-      .not("waiting_kind", "is", null)
-      .order("waiting_since")
-      .limit(3),
-    allRows(() => db.from("slot_attention").select("website_id, total, failed, skipped").order("website_id")).catch(
-      () => null,
+    Promise.all(definitions.map(([, , query, column]) => scope(query, column))),
+    scope(
+      db
+        .from("job_list")
+        .select("*", { count: "exact" })
+        .eq("status", "queued")
+        .not("waiting_kind", "is", null)
+        .order("waiting_since")
+        .limit(3),
     ),
-    allRows(() => db.from("websites").select("id, name").order("id")).catch(() => []),
+    allRows(() =>
+      scope(db.from("slot_attention").select("website_id, total, failed, skipped")).order("website_id"),
+    ).catch(() => null),
+    allRows(() => scope(db.from("websites").select("id, name"), "id").order("id")).catch(() => []),
   ]);
   const siteName = new Map(names.map((site) => [site.id, site.name]));
   const slotTotal = (slots ?? []).reduce((sum, slot) => sum + Number(slot.total), 0);
@@ -84,7 +89,7 @@ export async function AttentionPanel({ db }) {
           results[index].count > 0 ? (
             <Link
               key={href}
-              href={href}
+              href={networkHref(href, network)}
               className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm hover:bg-muted"
             >
               <span>{label}</span>
@@ -131,7 +136,10 @@ export async function AttentionPanel({ db }) {
         <div className="mt-4 space-y-3 border-t pt-4">
           <div className="flex items-center justify-between gap-3 text-sm">
             <h3 className="font-medium">Waiting drafts · {waitingCount}</h3>
-            <Link href="/jobs?status=queued&website=all" className="underline underline-offset-4">
+            <Link
+              href={networkHref("/jobs?status=queued&website=all", network)}
+              className="underline underline-offset-4"
+            >
               View draft jobs
             </Link>
           </div>

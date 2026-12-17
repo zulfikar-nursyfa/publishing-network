@@ -2,6 +2,7 @@ import { ListLink as Link } from "./list-link";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { EmptyState, Th, buttonClass, inputClass, cn } from "./ui";
 import { listHref, clearListHref } from "@/lib/list-params";
+import { NetworkSelect } from "./network-select";
 import { FilterPopover } from "./filter-popover";
 import { humanLabel, sortLabel, dateLabels } from "@/lib/list-labels";
 import { ListForm, DateFilters } from "./list-form";
@@ -13,8 +14,9 @@ export function HiddenState({ state, except = [] }) {
 }
 
 export function ListToolbar({ path, state, websites = [], choices = {}, searchLabel = "Search", tabFilter }) {
+  const network = state.config.filters?.network;
   const fields = Object.entries(state.config.filters ?? {}).filter(
-    ([key, filter]) => !filter.hidden && key !== tabFilter,
+    ([key, filter]) => !filter.hidden && key !== tabFilter && key !== "network",
   );
   const active = fields.filter(([key, filter]) => state[key] !== (filter.default ?? "all"));
   const count = active.length + (state.period !== "all" ? 1 : 0);
@@ -27,11 +29,11 @@ export function ListToolbar({ path, state, websites = [], choices = {}, searchLa
       <ListForm key={listHref(path, state)} path={path}>
         <HiddenState
           state={state}
-          except={["q", "sort", "direction", "period", "from", "to", ...fields.map(([key]) => key)]}
+          except={["network", "q", "sort", "direction", "period", "from", "to", ...fields.map(([key]) => key)]}
         />
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {state.config.search?.length ? (
-            <label className="min-w-0 basis-full sm:basis-64 sm:flex-1">
+            <label className="min-w-0 basis-full sm:flex-[2_1_9rem]">
               <span className="sr-only">{searchLabel}</span>
               <input
                 type="search"
@@ -43,6 +45,13 @@ export function ListToolbar({ path, state, websites = [], choices = {}, searchLa
               />
             </label>
           ) : null}
+          {network ? (
+            <NetworkSelect
+              className="basis-full sm:flex-[1_1_9rem]"
+              options={itemsFor("network", network)}
+              defaultValue={state.network}
+            />
+          ) : null}
           {fields.length || state.config.dateColumn ? (
             <FilterPopover count={count}>
               {fields.map(([key, filter]) => (
@@ -51,7 +60,13 @@ export function ListToolbar({ path, state, websites = [], choices = {}, searchLa
                   {filter.text ? (
                     <input name={key} defaultValue={state[key]} maxLength={filter.max ?? 200} className={inputClass} />
                   ) : (
-                    <select name={key} aria-label={filter.label} defaultValue={state[key]} className={inputClass}>
+                    <select
+                      name={key}
+                      data-site-filter={filter.uuid || undefined}
+                      aria-label={filter.label}
+                      defaultValue={state[key]}
+                      className={inputClass}
+                    >
                       {itemsFor(key, filter).map((item) => (
                         <option key={item.value} value={item.value}>
                           {humanLabel(item.label)}
@@ -64,7 +79,7 @@ export function ListToolbar({ path, state, websites = [], choices = {}, searchLa
               {state.config.dateColumn ? <DateFilters period={state.period} from={state.from} to={state.to} /> : null}
             </FilterPopover>
           ) : null}
-          <label className="min-w-0 flex-1 sm:max-w-56">
+          <label className="min-w-0 flex-1 sm:max-w-56 sm:flex-[1_1_9rem]">
             <span className="sr-only">Sort results</span>
             <select name="ordering" defaultValue={`${state.sort}:${state.direction}`} className={inputClass}>
               {Object.keys(state.config.sorts).flatMap((key) =>

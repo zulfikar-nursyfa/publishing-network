@@ -104,14 +104,13 @@ function ConnectorRow({ site, version }) {
   );
 }
 
-export function ConnectorList({ sites, version }) {
+export function ConnectorList({ sites, version, backHref, busy, filtered, children }) {
   const [filter, setFilter] = useState("All");
   const [query, setQuery] = useState("");
   const router = useRouter();
   const counts = Object.fromEntries(
     Object.entries(filters).map(([key, states]) => [key, sites.filter((site) => states.includes(site.state)).length]),
   );
-  const busy = counts.Pending > 0;
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(() => router.refresh(), 4000);
@@ -126,11 +125,11 @@ export function ConnectorList({ sites, version }) {
     <>
       <PageHeader
         title="WordPress connectors"
-        back={{ href: "/websites", label: "Websites" }}
+        back={{ href: backHref, label: "Websites" }}
         description={
           <>
             Latest version {version}. The dashboard checks for updates every 12 hours, even when WordPress scheduling is
-            off.
+            off. {filtered && "Check all and Update all include every network."}
           </>
         }
         actions={
@@ -158,6 +157,7 @@ export function ConnectorList({ sites, version }) {
           placeholder="Search name or domain"
           onChange={(e) => setQuery(e.target.value)}
         />
+        {children}
         <select
           aria-label="Connector status"
           className={inputClass + " sm:max-w-56"}
@@ -178,7 +178,7 @@ export function ConnectorList({ sites, version }) {
           ))}
         </ul>
       ) : (
-        <EmptyState title={sites.length ? "No matching websites" : "No connected websites"} />
+        <EmptyState title={sites.length || filtered ? "No matching websites" : "No connected websites"} />
       )}
     </>
   );

@@ -91,6 +91,7 @@ export const recentFailedJobs = { status: "failed", period: "7d", website: "all"
 
 export const websiteList = {
   legacyArchived: true,
+  contextKeys: ["status"],
   // Each page size fills complete rows in the one- to four-column card grid.
   pageSizes: [24, 48, 96],
   pageSizeLabel: "Websites per page",

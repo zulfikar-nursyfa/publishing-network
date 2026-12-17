@@ -1,3 +1,5 @@
+import { NetworkFilter } from "@/components/network-filter";
+import { loadNetworks, networkParam, networkHref } from "@/lib/network-filter";
 import Link from "next/link";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, Table, Td, Th } from "@/components/ui";
 import { RelativeTime } from "@/components/relative-time";
@@ -19,9 +21,11 @@ function Counts({ values }) {
   ));
 }
 
-export default async function StatusReportPage() {
+export default async function StatusReportPage({ searchParams }) {
   await requireUser();
-  const { rows, totals, issues } = await loadStatusReport(await createClient());
+  const network = networkParam((await searchParams).network);
+  const db = await createClient();
+  const [networks, { rows, totals, issues }] = await Promise.all([loadNetworks(db), loadStatusReport(db, network)]);
   const byType = ISSUE_TYPES.map((type) => [type, issues.filter((issue) => issue.type === type).length]).filter(
     ([, count]) => count,
   );
@@ -33,15 +37,16 @@ export default async function StatusReportPage() {
         description="Articles by status, automated and manual publishing, and everything that is failing or waiting, as of now."
         actions={
           <div className="flex flex-wrap gap-2">
-            <ButtonLink href="/status/export?type=counts" variant="secondary">
+            <ButtonLink href={networkHref("/status/export?type=counts", network)} variant="secondary">
               Export counts
             </ButtonLink>
-            <ButtonLink href="/status/export?type=issues" variant="secondary">
+            <ButtonLink href={networkHref("/status/export?type=issues", network)} variant="secondary">
               Export open items
             </ButtonLink>
           </div>
         }
       />
+      <NetworkFilter path="/status" networks={networks} network={network} />
       {rows.length ? (
         <Table>
           <thead>
@@ -66,11 +71,13 @@ export default async function StatusReportPage() {
               </tr>
             ))}
             <tr className="font-semibold">
-              <Td>All websites</Td>
+              <Td>{network === "all" ? "All websites" : "Network total"}</Td>
               <Counts values={totals} />
             </tr>
           </tbody>
         </Table>
+      ) : network !== "all" ? (
+        <EmptyState title="No active websites in this network" />
       ) : (
         <EmptyState title="No websites yet">Add a website to see its status.</EmptyState>
       )}

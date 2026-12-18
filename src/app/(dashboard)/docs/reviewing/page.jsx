@@ -84,8 +84,8 @@ export default function ReviewingPage() {
       <Section title="What each state means">
         <List>
           <li>
-            <strong>Draft</strong>: editable work. Use Submit for review when it is ready for a reviewer, or Approve
-            after checking it.
+            <strong>Draft</strong> is editable work. Add a featured image before choosing <strong>Submit for review</strong>.
+            If no automatic image passes screening, the article stays here until an editor takes action.
           </li>
           <li>
             <strong>In review</strong>: editable and waiting for a decision.

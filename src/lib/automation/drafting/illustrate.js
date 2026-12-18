@@ -16,17 +16,13 @@ import { MAX_ARTICLE_IMAGE_BYTES } from "@/lib/validation";
 import { featuredPreview } from "@/lib/storage/featured-quality";
 import { imageCandidates, selectSourceImage, screenPhotos } from "./source-images";
 import { networkKindFor } from "./context";
-import { DeferredJob, LostLease } from "./errors";
+import { isDeferred, LostLease } from "./errors";
 import { rememberRejected, rejectedBefore } from "./rejected-images";
 import { imagePrompt } from "./prompts";
 
 /** Errors that must stop the job rather than just skip the image. */
 export function stopsJob(error) {
-  return (
-    error instanceof LostLease ||
-    /Automation is paused or off|Draft lease lost/.test(error.message) ||
-    (error instanceof DeferredJob && !/budget/i.test(error.message))
-  );
+  return error instanceof LostLease || /Draft lease lost/i.test(error.message) || isDeferred(error);
 }
 
 async function sourceImage(context, candidates) {
@@ -92,6 +88,7 @@ export async function pickImage(
   try {
     await featuredImageUsedElsewhere(db, article.website_id, null);
   } catch (error) {
+    if (stopsJob(error)) throw error;
     return { image: null, warnings: [`Source image not added: ${error.message}`] };
   }
 
@@ -134,6 +131,7 @@ export async function pickImage(
     const saved = await save(image.hashes || image.identity ? fields : image, hashes);
     return { image: saved, visual: hashes ? { path: image.storage_path, hashes, identity } : null, warnings: [] };
   } catch (error) {
+    // Keep the pending file and step intact while the worker waits for budget.
     if (stopsJob(error)) throw error;
     // PN001 rolls back the attachment. Other failed responses might have committed.
     const conflict = error.code === FEATURED_IMAGE_REUSED;
@@ -152,7 +150,7 @@ export async function pickImage(
 
 /**
  * Stores the draft's featured image before the article exists, under the article id fixed in state.
- * Image problems only add a warning. Returns warnings.
+ * Budget limits defer this step. Exhausted image choices leave warnings on an editable draft.
  */
 export async function illustrateStep(db, job, worker, { state, context, assertControls }) {
   state.article_id ??= randomUUID();

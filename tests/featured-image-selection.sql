@@ -62,5 +62,15 @@ begin
     and not (state ?| array['pending_illustration','illustration_retry'])
     and state->'rejected_images'->0->'hashes'=alternative
     and state->'rejected_images'->0->>'identity'=image.image_identity from public.jobs where id=job);
+  -- Reject a second replacement. Both fingerprints must survive the next lease.
+  update public.jobs set status='succeeded', step='create_article' where id=job;
+  insert into public.article_images(article_id,website_id,storage_path,source_kind)
+    values (second_id,ar,'d.jpg','owned') returning * into image;
+  assert public.reject_article_featured_image(ar,second_id,image.id,image.updated_at,'[]'::jsonb) = job;
+  assert (select status='queued' and step='reillustrate'
+    and jsonb_array_length(state->'rejected_images')=2
+    and state->'rejected_images'->0->'hashes'=alternative
+    and state->'rejected_images'->1->>'identity'=image.image_identity from public.jobs where id=job);
+  assert exists(select from public.article_images where article_id=first_id and storage_path='a.jpg');
 end $$;
 rollback;

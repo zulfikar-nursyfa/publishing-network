@@ -89,8 +89,7 @@ async function scheduleFor(supabase, article, website) {
   };
 }
 
-async function approvedImageWarning(db, article, images) {
-  if (article.status !== "approved") return null;
+async function featuredImageWarning(db, article, images) {
   if (!images) return "Could not load the featured image. Reload to try again.";
   try {
     const problem = await featuredImageProblem(
@@ -98,6 +97,7 @@ async function approvedImageWarning(db, article, images) {
       article,
       images.find((row) => row.role === "featured"),
     );
+    if (article.status !== "approved") return problem;
     return problem && `${problem} Return to draft to change the image, then approve the article again.`;
   } catch {
     return "Could not check the featured image. Reload to try again.";
@@ -107,13 +107,20 @@ async function approvedImageWarning(db, article, images) {
 async function EditorialAlerts({ article, website, images, sources }) {
   const db = createAdminClient();
   const [warning, duplicate] = await Promise.all([
-    approvedImageWarning(db, article, images),
+    featuredImageWarning(db, article, images),
     hasRelatedCoverage(db, website, article, sources).catch(() => null),
   ]);
   return (
     <>
       {warning ? (
-        <Alert tone="warning" title="Check the featured image before publishing">
+        <Alert
+          tone="warning"
+          title={
+            article.status === "approved"
+              ? "Check the featured image before publishing"
+              : "Check the featured image before approval"
+          }
+        >
           {warning}
         </Alert>
       ) : null}
@@ -289,7 +296,7 @@ export default async function ArticlePage({ params, searchParams }) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px] xl:gap-8">
         <div className="min-w-0 space-y-4">
-          {article.status === "approved" || (website.niche?.network?.kind === "health" && editable) ? (
+          {article.status === "approved" || editable ? (
             <Suspense fallback={<p className="text-sm text-muted-foreground">Checking for duplicates…</p>}>
               <EditorialAlerts article={article} website={website} images={images} sources={sources} />
             </Suspense>
@@ -382,7 +389,7 @@ export default async function ArticlePage({ params, searchParams }) {
               !article.private &&
               !article.approved_at &&
               !article.published_at &&
-              article.status === "in_review"
+              ["draft", "in_review"].includes(article.status)
             }
             articleId={articleId}
             image={withPreview.find((row) => row.role === "featured") ?? null}

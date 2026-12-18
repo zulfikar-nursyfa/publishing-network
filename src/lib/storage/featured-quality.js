@@ -24,3 +24,22 @@ export async function featuredPreview(bytes, { automatic = true } = {}) {
     .toBuffer();
   return preview.toString("base64");
 }
+
+// Show both extremes of the dashboard's centred crops alongside the original.
+// Keep a single preview per choice so its position in the model response stays unambiguous.
+export async function screeningPreview(preview) {
+  const original = Buffer.from(preview, "base64");
+  const { height } = await sharp(original).metadata();
+  const crop = (width) => sharp(original).resize(width, 144, { fit: "cover", position: "centre" }).toBuffer();
+  const [wide, square] = await Promise.all([crop(256), crop(144)]);
+  const top = height + 8;
+  const sheet = await sharp({ create: { width: 448, height: top + 144, channels: 3, background: "#eeeeee" } })
+    .composite([
+      { input: original, top: 0, left: 0 },
+      { input: wide, top, left: 16 },
+      { input: square, top, left: 288 },
+    ])
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  return sheet.toString("base64");
+}

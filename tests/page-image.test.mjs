@@ -89,6 +89,46 @@ const context = {
   article: { website_id: "w" },
 };
 
+test("the story page's full photo survives the download limit and an unmarked feed thumbnail", async () => {
+  const page = "https://www.teamtalk.com/manchester-united/tresoldi";
+  const original = "https://images.teamtalk.com/tresoldi.jpg";
+  const feed = { id: "f", name: "TEAMtalk", active: true, url: "https://www.teamtalk.com/feed" };
+  const story = {
+    source_id: feed.id,
+    url: page + "?utm_source=rss",
+    image_url: "https://images.teamtalk.com/preview.jpg",
+  };
+  const others = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
+    url: `https://other.test/${n}`,
+    image_url: `https://other.test/${n}.jpg`,
+    publisher: "Other",
+  }));
+  const choices = imageCandidates(
+    story,
+    [feed],
+    [
+      ...others,
+      {
+        url: page,
+        publisher: feed.name,
+        image_url: pageImage(`<meta property="og:image" content="${original}">`, page),
+      },
+    ],
+  );
+  assert.equal(choices.length, 8);
+  assert.equal(choices[0].url, original);
+  assert.equal(choices[1].url, story.image_url);
+  const selected = await selectSourceImage(context, choices, {
+    download: (url) => (url === original ? photo(1600, 900) : photo(150, 150)),
+    used: async () => false,
+    generate: async (_, __, ___, { previews }) => {
+      assert.equal(previews.length, 1);
+      return { choice: 1 };
+    },
+  });
+  assert.deepEqual(selected.candidate, { url: original, pageUrl: page, credit: feed.name, source: feed });
+});
+
 test("check pixels, skip broken images and choose by visual relevance in a single call", async () => {
   const choices = ["small", "missing", "bus", "classroom"].map((url) => ({ url }));
   const selected = await selectSourceImage(context, choices, {

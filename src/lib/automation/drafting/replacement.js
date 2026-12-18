@@ -72,7 +72,8 @@ export async function attachReplacement(db, job, article, image, previous) {
         .from("article_images")
         .insert({ ...fields, article_id: article.id, website_id: article.website_id, role: "featured" });
   const { error, data } = await query.select("id").maybeSingle();
-  if (error || !data) throw new Error(error?.message ?? "The featured image changed during the re-check.");
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  if (!data) throw new Error("The featured image changed during the re-check.");
   await recordAudit({
     action: "automation.review_image_repaired",
     entityType: "article",

@@ -15,6 +15,10 @@ import { normaliseBaseUrl } from "@/lib/wordpress/client";
 import { syncTraffic } from "@/lib/traffic/sync";
 import { fieldErrorsFrom, slugify, websiteSettingsSchema } from "@/lib/validation";
 
+function imageSettings({ image_search_rounds, image_budget_usd, monthly_image_budget_usd }) {
+  return { image_search_rounds, image_budget_usd, monthly_image_budget_usd };
+}
+
 function websiteColumns(input, branding = {}) {
   return {
     name: input.name,
@@ -31,6 +35,7 @@ function websiteColumns(input, branding = {}) {
     automation_mode: input.automation_mode,
     ai_model: input.ai_model,
     monthly_ai_budget_usd: input.monthly_ai_budget_usd,
+    ...imageSettings(input),
     auto_select_stories: input.auto_select_stories,
     branding: {
       ...branding,
@@ -199,6 +204,7 @@ export async function createWebsite(_prev, formData) {
       domain: website.domain,
       language: website.language,
       editors: editorIds.length,
+      ...imageSettings(website),
       logo_uploaded: Boolean(storedLogo),
       auto_select_stories: website.auto_select_stories,
       niche_sync_error: nicheSyncError,
@@ -301,6 +307,7 @@ export async function updateWebsite(websiteId, _prev, formData) {
       automation_mode: website.automation_mode,
       auto_select_stories: website.auto_select_stories,
       monthly_ai_budget_usd: website.monthly_ai_budget_usd,
+      ...imageSettings(website),
       wordpress_added: !previous.wp_base_url && Boolean(website.wp_base_url),
     },
   });

@@ -1,3 +1,5 @@
+import { pagePhotos } from "@/lib/images/extract";
+import { publicUrl } from "@/lib/images/candidate";
 import { registryId, readTrial } from "./clinical-trials";
 import { allowedByRobots } from "./robots";
 import { publishedAt } from "./page-date";
@@ -106,7 +108,7 @@ export function articleHtml(html) {
 export async function collectEvidence(
   value,
   sources,
-  { requestImpl = publicRequest, robots = new Map(), excludedHosts = [] } = {},
+  { requestImpl = publicRequest, robots = new Map(), excludedHosts = [], images = false, imageOnly = false } = {},
 ) {
   const deadline = Date.now() + 20_000;
   let url = new URL(value);
@@ -160,7 +162,17 @@ export async function collectEvidence(
       const botCheck = botCheckReason(url.href, plainEvidence(pageTitle), text);
       if (botCheck) throw new EvidenceError(botCheck);
       if (loginPage(plainEvidence(pageTitle), text)) throw new EvidenceError("Login page instead of the article");
-      if (text.length < MIN_TEXT_LENGTH) throw new EvidenceError("Page has too little readable text");
+      let photos;
+      if (images) {
+        try {
+          photos = pagePhotos(response.body, imageOnly && !article.trim() ? response.body : article, url.href);
+        } catch {
+          // Malformed gallery data must never invalidate an otherwise readable source.
+          photos = [];
+        }
+      }
+      if (text.length < MIN_TEXT_LENGTH && !(imageOnly && photos?.length))
+        throw new EvidenceError("Page has too little readable text");
 
       const registryCopy = url.hostname === "clinicaltrials.gg" && url.pathname.match(/^\/study\/(NCT\d{8})\/?$/)?.[1];
       if (registryCopy) {
@@ -188,7 +200,8 @@ export async function collectEvidence(
         title: plainEvidence(pageTitle).slice(0, 250),
         primary: ["newsroom", "government"].includes(source?.kind),
         published_at: publishedAt(response.body, url.href),
-        image_url: pageImage(response.body, url.href),
+        image_url: images ? publicUrl(pageImage(response.body, url.href)) : pageImage(response.body, url.href),
+        ...(images ? { photos } : {}),
         text,
         accessed_at: new Date().toISOString(),
       };

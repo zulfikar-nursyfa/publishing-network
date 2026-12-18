@@ -93,7 +93,12 @@ async function createArticle(db, job, worker, website) {
     entityType: "article",
     entityId: articleId,
     websiteId: job.website_id,
-    details: { job_id: job.id, story_id: job.story_id },
+    details: {
+      job_id: job.id,
+      story_id: job.story_id,
+      image_provider: featured?.provider_asset?.split(":")[0],
+      internal_test: featured?.internal_test,
+    },
   });
   if (featured && (await approveIfAllowed(db, { job, website, articleId }))) {
     await recordAudit({
@@ -164,7 +169,7 @@ async function runStep(db, job, worker) {
     ? "draft"
     : corroborate
       ? "collect"
-      : state.image_fallback || state.pending_illustration || state.illustration_retry
+      : state.image_search || state.image_fallback || state.pending_illustration || state.illustration_retry
         ? "illustrate"
         : writing.next;
   return advance(db, job, worker, { state, step, ...queuedNow() });

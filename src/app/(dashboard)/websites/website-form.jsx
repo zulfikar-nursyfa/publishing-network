@@ -307,6 +307,67 @@ export function WebsiteForm({ action, website, editors, assignedEditorIds = [], 
             />
           </Field>
         </div>
+        <fieldset className="mt-5 border-t pt-4">
+          <legend className="pr-3 text-sm font-medium">Featured image costs</legend>
+          <p className="mb-4 text-xs text-muted-foreground">
+            Image AI spending counts toward the website and network limits. A zero dollar limit stops paid image calls.
+          </p>
+          <div className="grid gap-5 md:grid-cols-3">
+            <Field
+              label="Additional search rounds"
+              htmlFor="image_search_rounds"
+              error={errors.image_search_rounds}
+              hint="After the first set of photos."
+            >
+              <select
+                id="image_search_rounds"
+                name="image_search_rounds"
+                defaultValue={website?.image_search_rounds ?? 1}
+                className={inputClass}
+              >
+                <option value="0">0 · Initial photos only</option>
+                <option value="1">1 round</option>
+                <option value="2">2 rounds</option>
+              </select>
+            </Field>
+            <Field
+              label="Per image (USD)"
+              htmlFor="image_budget_usd"
+              error={errors.image_budget_usd}
+              hint="Includes screening and retries."
+            >
+              <input
+                id="image_budget_usd"
+                name="image_budget_usd"
+                type="number"
+                required
+                min="0"
+                max="100000"
+                step="0.01"
+                defaultValue={website?.image_budget_usd ?? 0.05}
+                className={inputClass}
+              />
+            </Field>
+            <Field
+              label="Monthly image budget (USD)"
+              htmlFor="monthly_image_budget_usd"
+              error={errors.monthly_image_budget_usd}
+              hint="Leave blank to use the overall budget."
+            >
+              <input
+                id="monthly_image_budget_usd"
+                name="monthly_image_budget_usd"
+                type="number"
+                min="0"
+                max="100000"
+                step="0.01"
+                defaultValue={website?.monthly_image_budget_usd ?? ""}
+                placeholder="No separate limit"
+                className={inputClass}
+              />
+            </Field>
+          </div>
+        </fieldset>
         <div className="mt-5">
           <CheckboxLabel name="auto_select_stories" defaultChecked={website?.auto_select_stories ?? false}>
             Automatically select recent stories to fill the review buffer

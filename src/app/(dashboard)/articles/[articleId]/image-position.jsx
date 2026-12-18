@@ -202,8 +202,14 @@ export function ImagePosition({ image, errors, readOnly }) {
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
-            Sample crops only. {readOnly ? "Use" : "Save the image, then use"} Preview on WordPress to see your theme’s
-            article layout.
+            {image?.previewUrl?.startsWith("data:") || image?.paid ? (
+              "Sample crops only. Check that essential details stay visible in every frame."
+            ) : (
+              <>
+                Sample crops only. {readOnly ? "Use" : "Save the image, then use"} Preview on WordPress to see your
+                theme’s article layout.
+              </>
+            )}
           </p>
         </fieldset>
       )}

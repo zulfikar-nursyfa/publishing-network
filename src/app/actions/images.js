@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomUUID } from "node:crypto";
 import { recordAudit } from "@/lib/audit";
 import { generateForEditor } from "@/lib/ai/editor";
 import { GeminiError } from "@/lib/ai/gemini";
@@ -66,8 +67,10 @@ export async function checkSavedImage(articleId, imageId, updatedAt) {
       .select("default_ai_model")
       .single();
     if (settingsError) return { error: "Could not load image screening settings." };
-    const request = await photoScreenRequest({ website, network, draft: article }, [{ ...current, preview }]);
-    const result = await generateForEditor(admin, website.id, request);
+    const request = await photoScreenRequest({ website, network, draft: article, includeCard: true }, [
+      { ...current, preview },
+    ]);
+    const result = await generateForEditor(admin, website.id, { ...request, imageRequest: randomUUID() });
     const advice = screeningProblem(result, current.source_kind);
     await recordAudit({
       action: "article.image_checked",

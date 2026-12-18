@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { reserveImageCall } from "./image-budget";
 import {
   createGeminiClient,
   GeminiError,
@@ -23,13 +24,14 @@ export async function generateForJob(
   db,
   job,
   worker,
-  { model, operation, prompt, schema, search = false, image = false, previews = [], assertControls },
+  { model, operation, prompt, schema, search = false, image = false, previews = [], timeoutMs, assertControls },
 ) {
   const parts = [{ text: prompt }, ...previews.map((data) => ({ inlineData: { mimeType: "image/jpeg", data } }))];
   const contents = [{ role: "user", parts }];
   const jsonSchema = schema ? responseSchema(schema) : null;
   // An image is billed as output tokens (about 1,300 at 1K resolution).
-  const outputTokens = search ? 2048 : image ? 4096 : previews.length ? 1024 : 8192;
+  const selecting = job.step === "illustrate" || job.step === "reillustrate";
+  const outputTokens = search ? 2048 : image ? 4096 : previews.length ? 1024 : selecting ? 2048 : 8192;
   const parse = (response) =>
     search ? response : image ? responseImage(response) : schema.parse(responseJson(response));
   const inputHash = createHash("sha256")
@@ -54,16 +56,21 @@ export async function generateForJob(
   const count = await client.countTokens(model, contents, jsonSchema);
   if (count > 32_000) throw new GeminiError("Evidence exceeds the drafting input limit");
   await assertControls();
-  const { data, error } = await db.rpc("reserve_ai_call", {
-    target_job: job.id,
-    worker,
+  const request = {
     chosen_model: model,
     operation_name: operation,
     prompt_hash: inputHash,
     prompt_tokens: count,
     maximum_output_tokens: outputTokens,
-    maximum_searches: search ? MAX_SEARCHES : 0,
-  });
+  };
+  const { data, error } = selecting
+    ? await reserveImageCall(db, job.website_id, request, { job, worker })
+    : await db.rpc("reserve_ai_call", {
+        ...request,
+        target_job: job.id,
+        worker,
+        maximum_searches: search ? MAX_SEARCHES : 0,
+      });
   if (error) throw new Error(error.message);
   const usage = data?.[0];
   if (!usage) throw new Error("AI budget reservation failed");
@@ -90,17 +97,24 @@ export async function generateForJob(
   let response;
   try {
     response = search
-      ? await client.search(model, contents, outputTokens)
+      ? await client.search(model, contents, outputTokens, timeoutMs)
       : image
-        ? await client.image(model, contents)
-        : await client.generate(model, contents, jsonSchema, outputTokens, previews.length ? 20_000 : undefined);
+        ? await client.image(model, contents, outputTokens)
+        : await client.generate(
+            model,
+            contents,
+            jsonSchema,
+            outputTokens,
+            timeoutMs ?? (previews.length ? 20_000 : undefined),
+          );
   } catch (error) {
     await settle(error.uncertain ? "uncertain" : "failed", { explanation: error.message });
     throw error;
   }
   const tokens = responseUsage(response);
   // Billed per search query on newer models and per grounded prompt on 2.5, so this is an upper estimate.
-  const searches = search ? Math.min(MAX_SEARCHES, groundingResults(response).queries) : 0;
+  const queries = search ? groundingResults(response).queries : 0;
+  const searches = selecting ? queries : Math.min(MAX_SEARCHES, queries);
   await settle(tokens ? "completed" : "uncertain", {
     prompt_tokens: tokens?.input ?? 0,
     generated_tokens: tokens?.output ?? 0,

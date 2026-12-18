@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { createGeminiClient, GeminiError, responseJson, responseUsage } from "./gemini";
+import { reserveImageCall } from "./image-budget";
+import { createGeminiClient, GeminiError, groundingResults, responseJson, responseUsage } from "./gemini";
 import { serverEnv } from "@/lib/env";
 import { responseSchema } from "@/lib/automation/draft-checks";
 
@@ -14,22 +15,34 @@ const MAX_OUTPUT_TOKENS = 1024;
 export async function generateForEditor(
   db,
   websiteId,
-  { model, operation, prompt, schema, previews = [], maxOutputTokens = MAX_OUTPUT_TOKENS },
+  {
+    model,
+    operation,
+    prompt,
+    schema,
+    imageRequest,
+    search = false,
+    timeoutMs,
+    previews = [],
+    maxOutputTokens = MAX_OUTPUT_TOKENS,
+  },
 ) {
   const parts = [{ text: prompt }, ...previews.map((data) => ({ inlineData: { mimeType: "image/jpeg", data } }))];
   const contents = [{ role: "user", parts }];
-  const jsonSchema = responseSchema(schema);
+  const jsonSchema = search ? null : responseSchema(schema);
   const client = createGeminiClient({ apiKey: serverEnv().GEMINI_API_KEY });
   const count = await client.countTokens(model, contents, jsonSchema);
   if (count > 32_000) throw new GeminiError("The article is too long to process in one request");
-  const { data, error } = await db.rpc("reserve_editor_ai_call", {
-    target_website: websiteId,
+  const request = {
     chosen_model: model,
     operation_name: operation,
     prompt_hash: createHash("sha256").update(JSON.stringify({ model, operation, contents })).digest("hex"),
     prompt_tokens: count,
     maximum_output_tokens: maxOutputTokens,
-  });
+  };
+  const { data, error } = imageRequest
+    ? await reserveImageCall(db, websiteId, request, { editorRequest: imageRequest })
+    : await db.rpc("reserve_editor_ai_call", { target_website: websiteId, ...request });
   if (error) throw new GeminiError(error.message);
   const usage = data?.[0];
   if (!usage) throw new GeminiError("AI budget reservation failed");
@@ -49,7 +62,9 @@ export async function generateForEditor(
 
   let response;
   try {
-    response = await client.generate(model, contents, jsonSchema, maxOutputTokens);
+    response = search
+      ? await client.search(model, contents, maxOutputTokens, timeoutMs)
+      : await client.generate(model, contents, jsonSchema, maxOutputTokens, timeoutMs);
   } catch (error) {
     // A lost response stays reserved; never assume a timeout was free.
     await settle(error instanceof GeminiError && error.uncertain ? "uncertain" : "failed", {
@@ -62,7 +77,8 @@ export async function generateForEditor(
     prompt_tokens: tokens?.input ?? 0,
     generated_tokens: tokens?.output ?? 0,
     response_data: response,
+    searches: search ? groundingResults(response).queries : 0,
     explanation: tokens ? null : "Provider usage missing; reservation retained",
   });
-  return schema.parse(responseJson(response));
+  return search ? response : schema.parse(responseJson(response));
 }

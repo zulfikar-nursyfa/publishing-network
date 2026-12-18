@@ -1,0 +1,22 @@
+import "server-only";
+import { GeminiError } from "./gemini";
+
+// Image limits end this selection only. Site and network budget waits still defer the job.
+export class ImageLimit extends GeminiError {
+  constructor(error) {
+    super(error.message);
+    this.code = error.code;
+  }
+}
+
+export async function reserveImageCall(db, websiteId, request, { job, worker, editorRequest } = {}) {
+  const { data, error } = await db.rpc("reserve_image_ai_call", {
+    target_website: websiteId,
+    target_job: job?.id ?? null,
+    worker: worker ?? null,
+    editor_request: editorRequest ?? null,
+    ...request,
+  });
+  if (["PN004", "PN005", "PN006"].includes(error?.code)) throw new ImageLimit(error);
+  return { data, error };
+}

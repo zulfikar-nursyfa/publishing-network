@@ -35,3 +35,24 @@ test("complete WordPress details pass, invalid URLs do not", () => {
   assert.equal(ok.data.wp_base_url, "https://example.com");
   assert.deepEqual(errorPaths(parse({ wp_base_url: "not a url", wp_username: "publisher" })), ["wp_base_url"]);
 });
+
+test("website image limits default safely, allow explicit zero and reject fractional rounds or invalid costs", () => {
+  const { data } = parse({});
+  assert.equal(data.image_budget_usd, 0.05);
+  assert.equal(data.image_search_rounds, 1);
+  assert.equal(data.monthly_image_budget_usd, null);
+  const limited = parse({ image_budget_usd: "0", image_search_rounds: "0", monthly_image_budget_usd: "12.35" }).data;
+  assert.equal(limited.image_search_rounds, 0);
+  assert.equal(limited.image_budget_usd, 0);
+  assert.equal(limited.monthly_image_budget_usd, 12.35);
+  assert.equal(parse({ monthly_image_budget_usd: "" }).data.monthly_image_budget_usd, null);
+  assert.equal(parse({ monthly_image_budget_usd: "0" }).data.monthly_image_budget_usd, 0);
+  for (const [key, value] of [
+    ["image_search_rounds", "1.5"],
+    ["image_search_rounds", "3"],
+    ["image_budget_usd", "-1"],
+    ["image_budget_usd", ""],
+    ["monthly_image_budget_usd", "1.001"],
+  ])
+    assert.deepEqual(errorPaths(parse({ [key]: value })), [key]);
+});

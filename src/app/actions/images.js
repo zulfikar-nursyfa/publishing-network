@@ -2,13 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { recordAudit } from "@/lib/audit";
-import { requireUser } from "@/lib/auth";
+import { generateForEditor } from "@/lib/ai/editor";
+import { GeminiError } from "@/lib/ai/gemini";
+import { photoScreenRequest, screeningProblem } from "@/lib/automation/drafting/photo-screen";
+import { featuredImageProblem } from "@/lib/storage/featured-check";
+import { requireUser, requireWebsite } from "@/lib/auth";
 import { removeArticleImage, uploadArticleImage } from "@/lib/storage/article-images";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { currentImageCheck, stageFeaturedCheck, stageFeaturedOption } from "@/lib/storage/featured-index";
+import {
+  currentImageCheck,
+  readFeaturedFile,
+  stageFeaturedCheck,
+  stageFeaturedOption,
+} from "@/lib/storage/featured-index";
 import { visualHashes } from "@/lib/storage/visual-match";
 import { featuredPreview } from "@/lib/storage/featured-quality";
-import { readImageFile } from "@/lib/storage/image-file";
+import { ImageFileError, readImageFile } from "@/lib/storage/image-file";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_ARTICLE_IMAGE_BYTES, articleImageSchema, featuredImageSchema, fieldErrorsFrom } from "@/lib/validation";
 
@@ -21,7 +30,7 @@ async function loadEditableArticle(articleId) {
   // RLS returns nothing for articles on websites the user is not assigned to.
   const { data: article } = await supabase
     .from("articles")
-    .select("id, website_id, status")
+    .select("id, website_id, status, title, excerpt, version")
     .eq("id", articleId)
     .maybeSingle();
   if (!article) return { error: "Article not found" };
@@ -29,13 +38,62 @@ async function loadEditableArticle(articleId) {
     return { error: "Approved or published articles cannot be changed. Return it to draft first." };
   const { data: current, error } = await supabase
     .from("article_images")
-    .select("id, storage_path, updated_at, alt_text, caption, credit, source_kind")
+    .select("id, storage_path, updated_at, alt_text, caption, credit, source_kind, image_identity, focal_x, focal_y")
     .eq("article_id", articleId)
     .eq("website_id", article.website_id)
     .eq("role", "featured")
     .maybeSingle();
   if (error) return { error: "Could not load the current image. Reload and try again." };
   return { user, supabase, article, current };
+}
+
+/** Explicit editorial advice for an existing file. Never enqueue a replacement or edit the draft. */
+export async function checkSavedImage(articleId, imageId, updatedAt) {
+  const { error, article, current, supabase } = await loadEditableArticle(articleId);
+  if (error) return { error };
+  const stale = "The article or image changed. Reload before checking again.";
+  if (!current?.storage_path || current.id !== imageId || current.updated_at !== updatedAt) return { error: stale };
+  const { website, user } = await requireWebsite(article.website_id);
+  if (website.archived_at) return { error: "This website is archived." };
+  const admin = createAdminClient();
+  try {
+    const problem = await featuredImageProblem(admin, article, current);
+    if (problem) return { error: problem };
+    const { bytes } = await readFeaturedFile(supabase, { ...current, website_id: website.id, article_id: article.id });
+    const preview = await featuredPreview(bytes, { automatic: false });
+    const { data: network, error: settingsError } = await admin
+      .from("network_settings")
+      .select("default_ai_model")
+      .single();
+    if (settingsError) return { error: "Could not load image screening settings." };
+    const request = await photoScreenRequest({ website, network, draft: article }, [{ ...current, preview }]);
+    const result = await generateForEditor(admin, website.id, request);
+    const advice = screeningProblem(result, current.source_kind);
+    await recordAudit({
+      action: "article.image_checked",
+      entityType: "article",
+      entityId: article.id,
+      websiteId: website.id,
+      actorId: user.id,
+      details: { image_id: imageId, passed: !advice, issue: result.issue },
+    });
+    const latest = await loadEditableArticle(articleId);
+    if (
+      latest.article?.version !== article.version ||
+      latest.current?.id !== imageId ||
+      latest.current.updated_at !== updatedAt
+    )
+      return { error: stale };
+    return advice
+      ? { error: advice }
+      : {
+          ok: true,
+          message: "No obvious visual issues found. Verify the subject, date and usage rights before approval.",
+        };
+  } catch (err) {
+    if (err instanceof GeminiError || err instanceof ImageFileError) return { error: err.message };
+    return { error: "Could not check the saved image. Try again." };
+  }
 }
 
 export async function saveFeaturedImage(articleId, _prev, formData) {

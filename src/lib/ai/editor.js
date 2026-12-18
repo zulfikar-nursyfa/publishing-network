@@ -14,9 +14,10 @@ const MAX_OUTPUT_TOKENS = 1024;
 export async function generateForEditor(
   db,
   websiteId,
-  { model, operation, prompt, schema, maxOutputTokens = MAX_OUTPUT_TOKENS },
+  { model, operation, prompt, schema, previews = [], maxOutputTokens = MAX_OUTPUT_TOKENS },
 ) {
-  const contents = [{ role: "user", parts: [{ text: prompt }] }];
+  const parts = [{ text: prompt }, ...previews.map((data) => ({ inlineData: { mimeType: "image/jpeg", data } }))];
+  const contents = [{ role: "user", parts }];
   const jsonSchema = responseSchema(schema);
   const client = createGeminiClient({ apiKey: serverEnv().GEMINI_API_KEY });
   const count = await client.countTokens(model, contents, jsonSchema);

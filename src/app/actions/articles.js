@@ -7,7 +7,7 @@ import { recordAudit } from "@/lib/audit";
 import { requireUser, requireWebsite } from "@/lib/auth";
 
 import { generateForEditor } from "@/lib/ai/editor";
-import { approvalProblem } from "@/lib/automation/approval";
+import { approvalProblem, articleImageProblem } from "@/lib/automation/approval";
 import { GeminiError } from "@/lib/ai/gemini";
 import { seoColumns, seoSchema } from "@/lib/automation/draft-checks";
 import { textModelFor } from "@/lib/automation/drafting/context";
@@ -358,8 +358,12 @@ export async function transitionArticle(articleId, _prev, formData) {
   const note = String(formData.get("note") ?? "").trim() || null;
   if (name === "reject" && !note) return { error: "Add a note explaining why the article is rejected" };
 
-  if (name === "approve") {
-    const problem = await approvalProblem(createAdminClient(), article);
+  if (name === "approve" || name === "submit") {
+    const admin = createAdminClient();
+    const problem =
+      name === "submit"
+        ? await articleImageProblem(admin, article, { submitting: true })
+        : await approvalProblem(admin, article);
     if (problem) return { error: problem };
   }
   // The status filter makes the transition atomic: a concurrent change makes this update a no-op.

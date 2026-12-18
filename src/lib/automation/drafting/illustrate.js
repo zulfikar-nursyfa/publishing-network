@@ -4,6 +4,7 @@ import { generateForJob } from "@/lib/ai/usage";
 import { serverEnv } from "@/lib/env";
 import {
   downloadArticleImage,
+  FEATURED_IMAGE_REUSED,
   featuredImageUsedElsewhere,
   fileIdentity,
   removeArticleImage,
@@ -15,17 +16,13 @@ import { MAX_ARTICLE_IMAGE_BYTES } from "@/lib/validation";
 import { featuredPreview } from "@/lib/storage/featured-quality";
 import { imageCandidates, selectSourceImage, screenPhotos } from "./source-images";
 import { networkKindFor } from "./context";
-import { DeferredJob, LostLease } from "./errors";
+import { isDeferred, LostLease } from "./errors";
 import { rememberRejected, rejectedBefore } from "./rejected-images";
 import { imagePrompt } from "./prompts";
 
 /** Errors that must stop the job rather than just skip the image. */
 export function stopsJob(error) {
-  return (
-    error instanceof LostLease ||
-    /Automation is paused or off|Draft lease lost/.test(error.message) ||
-    (error instanceof DeferredJob && !/budget/i.test(error.message))
-  );
+  return error instanceof LostLease || /Draft lease lost/i.test(error.message) || isDeferred(error);
 }
 
 async function sourceImage(context, candidates) {
@@ -50,7 +47,7 @@ async function aiImage({ db, job, worker, article, draft, assertControls, websit
     networkKindFor(website),
     Boolean(job.state.illustration_retry),
     website.language,
-    Boolean(job.state.rejected_images?.length || job.state.retried_featured_image),
+    job.state.rejected_images?.length || (job.state.retried_featured_image ? 1 : 0),
   );
   const generated = await generateForJob(db, job, worker, {
     model,
@@ -84,65 +81,87 @@ export async function pickImage(
 ) {
   const { db, job, article, story, sources, pages, assertControls } = context;
   const pending = job.state.pending_illustration;
+  const requiresPhoto = job.state.verification?.requires_photo;
+  const photoWarning =
+    "Source image not added: choose an authentic, credited photograph of the subject. AI illustrations are unsuitable.";
   const candidates =
     pending || job.state.illustration_retry || job.state.image_fallback ? [] : imageCandidates(story, sources, pages);
   const warnings = job.state.image_fallback ? [job.state.image_fallback] : [];
+  if (requiresPhoto && !candidates.length) return { image: null, warnings: [...warnings, photoWarning] };
   // With migration 73 missing, neither provider can attach a file. Fail before paying for either.
   try {
     await featuredImageUsedElsewhere(db, article.website_id, null);
   } catch (error) {
+    if (stopsJob(error)) throw error;
     return { image: null, warnings: [`Source image not added: ${error.message}`] };
   }
 
   let image;
   let saving = false;
   let fingerprint;
+  let pendingPreview;
   try {
     if (pending) {
       if (!pending.storage_path.startsWith(`${article.website_id}/${article.id}/`))
         throw new Error("Illustration belongs to a different article");
       image = pending;
       const { bytes } = await download(db, image.storage_path);
-      const preview = await featuredPreview(bytes);
-      fingerprint = { identity: fileIdentity(bytes), hashes: image.hashes ?? (await visualHashes(bytes)) };
+      pendingPreview = await featuredPreview(bytes);
+      fingerprint = { identity: fileIdentity(bytes), hashes: pending.hashes ?? (await visualHashes(bytes)) };
       if (rejectedBefore(job.state, bytes, fingerprint.hashes))
         throw new Error("This illustration was already rejected.");
-      if (!(await screen(context, [{ preview }]))) {
+    } else if (candidates.length) {
+      image = await source(context, candidates);
+      fingerprint = { identity: image.identity, hashes: image.hashes };
+    } else {
+      // Keep only the private Storage reference between leases. Never attach an unchecked illustration.
+      return { pending: await generate(context) };
+    }
+    const { hashes = fingerprint.hashes, identity = fingerprint.identity, ...fields } = image;
+    // Another article can win the photo during source screening or between illustration leases.
+    if (hashes?.length && (await hasVisualMatch(db, article, hashes)))
+      throw Object.assign(new Error("This photograph is already featured with different framing."), {
+        code: FEATURED_IMAGE_REUSED,
+      });
+    if (pending) {
+      if (!(await screen(context, [{ preview: pendingPreview, source_kind: "ai_generated" }]))) {
         const error = new Error("Illustration did not pass editorial screening. Choose a relevant image.");
         error.rejected = [fingerprint];
         throw error;
       }
       await assertControls();
-    } else if (candidates.length) {
-      image = await source(context, candidates);
-    } else {
-      // Keep only the private Storage reference between leases. Never attach an unchecked illustration.
-      return { pending: await generate(context) };
     }
-    const { hashes = fingerprint?.hashes, identity = fingerprint?.identity, ...fields } = image;
-    if (hashes?.length && (await hasVisualMatch(db, article, hashes)))
-      throw new Error("This photograph is already featured with different framing.");
     saving = true;
     const saved = await save(image.hashes || image.identity ? fields : image, hashes);
     return { image: saved, visual: hashes ? { path: image.storage_path, hashes, identity } : null, warnings: [] };
   } catch (error) {
+    // Keep the pending file and step intact while the worker waits for budget.
     if (stopsJob(error)) throw error;
-    // A failed response during attachment may have committed. Never remove a potentially attached file.
-    if (image && !saving) await removeArticleImage(db, image.storage_path);
-    if (candidates.length) return { fallback: `Source image not added: ${error.message}`, rejected: error.rejected };
-    const rejected = error.rejected ?? [];
+    // PN001 rolls back the attachment. Other failed responses might have committed.
+    const conflict = error.code === FEATURED_IMAGE_REUSED;
+    const rejected =
+      (conflict || error.requiresPhoto) && fingerprint?.identity ? [fingerprint] : (error.rejected ?? []);
+    if (image && (!saving || conflict)) await removeArticleImage(db, image.storage_path);
+    if (requiresPhoto || error.requiresPhoto)
+      return {
+        image: null,
+        rejected,
+        warnings: error.requiresPhoto ? [photoWarning] : [`Source image not added: ${error.message}`, photoWarning],
+      };
+    if (candidates.length) return { fallback: `Source image not added: ${error.message}`, rejected };
     const retry =
       !job.state.illustration_retry &&
-      /editorial screening|already rejected|already featured|already used|landscape|1200×675|unsupported illustration/i.test(
-        error.message,
-      );
+      (conflict ||
+        /editorial screening|already rejected|already featured|already used|landscape|1200×675|unsupported illustration/i.test(
+          error.message,
+        ));
     return { image: null, retry, rejected, warnings: [...warnings, `AI image not generated: ${error.message}`] };
   }
 }
 
 /**
  * Stores the draft's featured image before the article exists, under the article id fixed in state.
- * Image problems only add a warning. Returns warnings.
+ * Budget limits defer this step. Exhausted image choices leave warnings on an editable draft.
  */
 export async function illustrateStep(db, job, worker, { state, context, assertControls }) {
   state.article_id ??= randomUUID();

@@ -75,6 +75,7 @@ export function seoColumns(seo) {
   };
 }
 export const verificationSchema = z.object({
+  requires_photo: z.boolean().default(false),
   passed: z.boolean(),
   sensitive: z.boolean(),
   website_mismatch: clipped(300).default(""),

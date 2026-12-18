@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Field, inputClass } from "@/components/ui";
+import { wideCropLoss } from "@/lib/image-framing";
 import { MAX_ARTICLE_IMAGE_BYTES } from "@/lib/validation";
 
 const center = { x: 50, y: 50 };
@@ -30,6 +31,7 @@ export function ImagePosition({ image, errors, readOnly }) {
   const [ratio, setRatio] = useState(16 / 9);
   const point = position ?? center;
   const style = { objectPosition: `${point.x}% ${point.y}%` };
+  const loss = wideCropLoss(ratio);
   const src = replacement ?? image?.previewUrl;
 
   useEffect(
@@ -71,7 +73,7 @@ export function ImagePosition({ image, errors, readOnly }) {
             label={image ? "Replace image" : "Image"}
             htmlFor="image-file"
             error={errors.file}
-            hint="PNG, JPEG or WebP, at least 1200 × 675 pixels and at most 3 MB."
+            hint="Still PNG, JPEG or WebP, at least 1200 × 675 pixels and at most 3 MB. Prefer 16:9 landscape."
           >
             <input
               id="image-file"
@@ -184,6 +186,12 @@ export function ImagePosition({ image, errors, readOnly }) {
               This banner shows vertical movement. A frame that already fits the full height can only shift sideways.
             </p>
           </figure>
+          {loss > 0.2 && (
+            <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-300">
+              The wide crop hides about {Math.round(loss * 100)}% of this image. Check that the whole subject fits or
+              choose a 16:9 landscape image.
+            </p>
+          )}
           <div className="grid grid-cols-[16fr_12fr_9fr] gap-2">
             {crops.map(([label, aspectRatio]) => (
               <figure key={label} className="min-w-0">

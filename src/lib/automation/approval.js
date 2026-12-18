@@ -16,6 +16,12 @@ export async function approvalProblem(db, article) {
       .maybeSingle();
     if (category.error || !category.data) return "Check that this draft has an active category on this website.";
   }
+  return articleImageProblem(db, article);
+}
+
+// A review submission always needs a photo, including manually written articles.
+// Keep the existing direct approval rules for manual articles and syndicated copies.
+export async function articleImageProblem(db, article, { submitting = false } = {}) {
   const { data: image, error } = await db
     .from("article_images")
     .select("id,storage_path,image_identity")
@@ -24,6 +30,7 @@ export async function approvalProblem(db, article) {
     .eq("role", "featured")
     .maybeSingle();
   if (error) return "Could not check the featured image. Try again.";
+  if (submitting && !image) return "Add a featured image before submitting for review.";
   try {
     return await featuredImageProblem(db, article, image);
   } catch {

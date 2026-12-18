@@ -3,7 +3,13 @@
 import { startTransition } from "react";
 import { ImageIcon, Trash2 } from "lucide-react";
 import { recheckArticle } from "@/app/actions/articles";
-import { chooseFeaturedImage, rejectFeaturedImage, removeFeaturedImage, saveFeaturedImage } from "@/app/actions/images";
+import {
+  checkSavedImage,
+  chooseFeaturedImage,
+  rejectFeaturedImage,
+  removeFeaturedImage,
+  saveFeaturedImage,
+} from "@/app/actions/images";
 import { ActionForm, useActionStateWithNotice, SubmitButton } from "@/components/form-controls";
 import { Badge, Card } from "@/components/ui";
 import { IMAGE_SOURCE_KINDS } from "@/lib/validation";
@@ -49,6 +55,18 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
           </fieldset>
         </form>
       )}
+      {image?.storage_path && !readOnly ? (
+        <ActionForm action={checkSavedImage.bind(null, articleId, image.id, image.updated_at)} className="mt-2">
+          <SubmitButton
+            variant="secondary"
+            pendingLabel="Checking…"
+            confirm="Check the saved image without changing it? This sends the saved headline, excerpt, image credit and a small preview with crops to Gemini for one budgeted check. Unsaved edits are excluded."
+            confirmLabel="Check saved image"
+          >
+            Check saved image
+          </SubmitButton>
+        </ActionForm>
+      ) : null}
       {canRecheck && !readOnly ? (
         <ActionForm action={recheckArticle.bind(null, articleId)} className="mt-2">
           <SubmitButton

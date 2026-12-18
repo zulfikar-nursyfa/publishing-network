@@ -26,6 +26,10 @@ export function automationFixture(tables) {
         is(key, value) {
           return query.eq(key, value);
         },
+        gt(key, value) {
+          filters.push((row) => row[key] > value);
+          return query;
+        },
         gte(key, value) {
           filters.push((row) => row[key] >= value);
           return query;

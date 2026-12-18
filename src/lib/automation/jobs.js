@@ -12,7 +12,7 @@ import { collectStep, needsCorroboration, searchStep, startCorroboration } from 
 import { advance, budgetGuard, loadJobContext, textModelFor } from "./drafting/context";
 import { checkExistingCoverage } from "./drafting/coverage";
 import { requestCorrection } from "./drafting/editorial";
-import { DeferredJob, LostLease, PermanentJob } from "./drafting/errors";
+import { isDeferred, LostLease, PermanentJob } from "./drafting/errors";
 import { illustrateStep } from "./drafting/illustrate";
 import { failedRecheckWarnings, RECHECK_STEPS, syncReviewNote } from "./drafting/recheck";
 import { draftStep, needsRedraft, noteRedraft, promptData, researchStep, verifyStep } from "./drafting/write";
@@ -44,7 +44,7 @@ const queuedNow = () => ({
   run_after: new Date().toISOString(),
 });
 
-/** Creates the article in review from the finished job (see complete_draft_job), then auto-approves it if allowed. */
+/** Migration 80 keeps articles without a featured image in draft, including after a lost attachment race. */
 async function createArticle(db, job, worker, website) {
   const visual = job.state.featured_visual;
   const featured = job.state.images?.find((image) => image.role === "featured");
@@ -77,7 +77,7 @@ async function createArticle(db, job, worker, website) {
     })
     .eq("id", articleId)
     .eq("website_id", job.website_id)
-    .eq("status", "in_review")
+    .in("status", ["draft", "in_review"])
     .is("human_edited_at", null)
     .is("seo_title", null);
   const official = (job.state.sources ?? []).filter((source) => source.official).map((source) => source.url);
@@ -95,7 +95,7 @@ async function createArticle(db, job, worker, website) {
     websiteId: job.website_id,
     details: { job_id: job.id, story_id: job.story_id },
   });
-  if (await approveIfAllowed(db, { job, website, articleId })) {
+  if (featured && (await approveIfAllowed(db, { job, website, articleId }))) {
     await recordAudit({
       action: "article.auto_approved",
       entityType: "article",
@@ -132,7 +132,7 @@ async function runStep(db, job, worker) {
     await loadJobContext(db, job, worker);
     if (next) return advance(db, job, worker, { state, step: next, ...queuedNow() });
     await syncReviewNote(db, job, state.warnings);
-    return advance(db, job, worker, { state, step: "create_article", status: "succeeded", last_error: null });
+    return advance(db, job, worker, { ...queuedNow(), state, step: "create_article", status: "succeeded" });
   }
 
   const writing = WRITING_STEPS[job.step];
@@ -168,11 +168,6 @@ async function runStep(db, job, worker) {
         ? "illustrate"
         : writing.next;
   return advance(db, job, worker, { state, step, ...queuedNow() });
-}
-
-/** Waits for budget or a paused site without using an attempt. */
-function isDeferred(error) {
-  return error instanceof DeferredJob || /budget.*exceeded|Automation is paused or off/i.test(error.message);
 }
 
 /** Retrying cannot fix these; a person has to look at the job. */
@@ -238,8 +233,7 @@ async function handleFailure(db, job, worker, error) {
 }
 
 /** Runs exactly one step of one job per tick; every write is fenced by this worker's lease. */
-export async function tickDraftJobs() {
-  const db = createAdminClient();
+export async function tickDraftJobs(db = createAdminClient()) {
   const worker = randomUUID();
   const { data, error } = await db.rpc("claim_draft_job", { worker });
   if (error) throw new Error(error.message);

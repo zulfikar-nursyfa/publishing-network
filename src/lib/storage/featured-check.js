@@ -20,11 +20,15 @@ export async function featuredImageProblem(db, article, image) {
     .neq("article_id", article.id)
     .limit(1);
   if (match.error) throw new Error("Could not verify image uniqueness. Try again.");
-  if (match.data.length) return "Replace the reused featured image.";
-  if (!image.storage_path) return null;
-  const check = await currentImageCheck(db, article, image);
-  if (!check.size_ok) return UNDERSIZED_IMAGE;
-  if (await hasVisualMatch(db, article, check.hashes))
-    return "Replace the featured photo. Another article uses a similar image.";
+  const reused = match.data.length > 0;
+  const check = image.storage_path ? await currentImageCheck(db, article, image) : null;
+  const similar = !reused && check && (await hasVisualMatch(db, article, check.hashes));
+  if (check && !check.size_ok) {
+    if (reused) return `${UNDERSIZED_IMAGE} This image is also reused on another article.`;
+    if (similar) return `${UNDERSIZED_IMAGE} Another article also uses a similar image.`;
+    return UNDERSIZED_IMAGE;
+  }
+  if (reused) return "Replace the reused featured image.";
+  if (similar) return "Replace the featured photo. Another article uses a similar image.";
   return null;
 }

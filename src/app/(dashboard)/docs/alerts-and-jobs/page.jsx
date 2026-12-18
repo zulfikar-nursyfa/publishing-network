@@ -88,8 +88,7 @@ export default function AlertsAndJobsGuidePage() {
         </Steps>
         <p>
           <DocLink href="/docs/ai-drafting/messages">Drafting failure messages</DocLink> explains the common errors.
-          Image problems can leave warnings on an otherwise completed draft; upload a permitted image during review if
-          needed.
+          If no image passes screening, the article stays in Draft. Add a permitted image before submitting it for review.
         </p>
       </Section>
       <Section title="Recovery: administrator controls">

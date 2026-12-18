@@ -134,9 +134,9 @@ export default function DraftMessagesPage() {
             text such as &ldquo;the provided sources&rdquo; or &ldquo;[company name]&rdquo; that must not be published.
           </li>
           <li>
-            <strong>AI image not generated</strong>: often the AI budget could not cover the image. Upload an image, or
-            use <strong>Save and re-check</strong> once the budget allows; it adds an AI image when the article has
-            none. <strong>Re-check stopped</strong> and <strong>Re-check could not read</strong> explain a re-check
+            <strong>AI image not generated</strong> means the job could not supply a usable illustration. A new
+            article without a featured image stays in Draft. Upload an image or use <strong>Save and re-check</strong>
+            to try again. <strong>Re-check stopped</strong> and <strong>Re-check could not read</strong> explain a re-check
             that did not finish or a source page it could not open.
           </li>
         </List>
@@ -153,7 +153,8 @@ export default function DraftMessagesPage() {
           next call must fit too.
         </p>
         <p>
-          Ask an administrator to check the spending limit or resume automation. Waiting does not use a retry attempt.
+          When the budget blocks image generation or screening, the job keeps its place and becomes eligible to retry
+          after five minutes. It resumes automatically when the next call fits the budget. Waiting does not use a retry attempt.
           Provider messages can vary; send the full message to the administrator rather than guessing.
         </p>
       </Section>

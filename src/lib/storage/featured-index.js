@@ -5,7 +5,7 @@ import { visualHashes } from "./visual-match";
 
 // Only use a service client for these reads. Never send storage paths or
 // fingerprints from another site to editors or external services.
-async function inspectFile(db, image, download) {
+export async function readFeaturedFile(db, image, download = downloadArticleImage) {
   const [websiteId, articleId, filename, ...extra] = image.storage_path.split("/");
   if (
     websiteId !== image.website_id ||
@@ -14,7 +14,11 @@ async function inspectFile(db, image, download) {
     !/^[\w-]+\.(?:jpe?g|webp|png)$/i.test(filename)
   )
     throw new Error("Invalid article image path");
-  const { bytes } = await download(db, image.storage_path);
+  return download(db, image.storage_path);
+}
+
+async function inspectFile(db, image, download) {
+  const { bytes } = await readFeaturedFile(db, image, download);
   const { sizeOk } = await featuredDimensions(bytes);
   return { hashes: await visualHashes(bytes), size_ok: sizeOk };
 }

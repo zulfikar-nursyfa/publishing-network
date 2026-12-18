@@ -39,7 +39,7 @@ export async function duplicateToReplace(db, article, image, state = {}) {
   }
   const problem = await featuredImageProblem(db, article, image);
   if (!problem) return null;
-  if (problem === UNDERSIZED_IMAGE) return { id: image.id, updated_at: image.updated_at, undersized: true };
+  if (problem.startsWith(UNDERSIZED_IMAGE)) return { id: image.id, updated_at: image.updated_at, undersized: true };
   return { id: image.id, updated_at: image.updated_at };
 }
 

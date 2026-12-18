@@ -81,9 +81,13 @@ export async function pickImage(
 ) {
   const { db, job, article, story, sources, pages, assertControls } = context;
   const pending = job.state.pending_illustration;
+  const requiresPhoto = job.state.verification?.requires_photo;
+  const photoWarning =
+    "Source image not added: choose an authentic, credited photograph of the subject. AI illustrations are unsuitable.";
   const candidates =
     pending || job.state.illustration_retry || job.state.image_fallback ? [] : imageCandidates(story, sources, pages);
   const warnings = job.state.image_fallback ? [job.state.image_fallback] : [];
+  if (requiresPhoto && !candidates.length) return { image: null, warnings: [...warnings, photoWarning] };
   // With migration 73 missing, neither provider can attach a file. Fail before paying for either.
   try {
     await featuredImageUsedElsewhere(db, article.website_id, null);
@@ -120,7 +124,7 @@ export async function pickImage(
         code: FEATURED_IMAGE_REUSED,
       });
     if (pending) {
-      if (!(await screen(context, [{ preview: pendingPreview }]))) {
+      if (!(await screen(context, [{ preview: pendingPreview, source_kind: "ai_generated" }]))) {
         const error = new Error("Illustration did not pass editorial screening. Choose a relevant image.");
         error.rejected = [fingerprint];
         throw error;
@@ -135,8 +139,15 @@ export async function pickImage(
     if (stopsJob(error)) throw error;
     // PN001 rolls back the attachment. Other failed responses might have committed.
     const conflict = error.code === FEATURED_IMAGE_REUSED;
-    const rejected = conflict && fingerprint?.identity ? [fingerprint] : (error.rejected ?? []);
+    const rejected =
+      (conflict || error.requiresPhoto) && fingerprint?.identity ? [fingerprint] : (error.rejected ?? []);
     if (image && (!saving || conflict)) await removeArticleImage(db, image.storage_path);
+    if (requiresPhoto || error.requiresPhoto)
+      return {
+        image: null,
+        rejected,
+        warnings: error.requiresPhoto ? [photoWarning] : [`Source image not added: ${error.message}`, photoWarning],
+      };
     if (candidates.length) return { fallback: `Source image not added: ${error.message}`, rejected };
     const retry =
       !job.state.illustration_retry &&

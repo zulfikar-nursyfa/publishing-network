@@ -268,6 +268,7 @@ test("legacy image backfill requires the job's original file and no editor actio
         eq: () => q,
         in: () => q,
         neq: () => q,
+        maybeSingle: async () => ({ data: { hashes: [], size_ok: true } }),
         limit: async () => ({ data: table === "audit_log" && !edited ? [] : [{ id: "x" }] }),
       };
       return q;

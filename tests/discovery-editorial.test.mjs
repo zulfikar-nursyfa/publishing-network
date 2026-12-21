@@ -42,7 +42,7 @@ test("twenty editorial scenarios select distinct files and keep the approved Ara
     context.story.title = subject;
     context.job.state.verification.requires_photo = issue === "authenticity";
     const caption = [subject, kit, "official caption", i].filter((v) => v !== "").join(" ");
-    const html = `<figure><img src="/bad-${i}.jpg"><figcaption>${bad}</figcaption></figure>
+    const html = `<figure><img src="/bad-${i}.jpg" width="1200" height="700"><figcaption>${bad}</figcaption></figure>
     <figure><img src="/thumb-${i}.jpg" data-srcset="/good-${i}.jpg 1280w"><figcaption>${caption}</figcaption></figure>`;
     context.pages[0].photos = pagePhotos(html, html, context.story.url);
     delete context.pages[0].image_url;
@@ -59,7 +59,10 @@ test("twenty editorial scenarios select distinct files and keep the approved Ara
         assert.equal(req.previews.length, 2);
         assert.ok(req.prompt.includes(caption) && req.prompt.includes(bad));
         assert.match(req.prompt, /4:3/);
-        return { choice: 2, assessments: [{ issue, support: "", alt: "" }, ...verdict(alt, caption).assessments] };
+        return {
+          choice: 2,
+          assessments: [{ issue, box: [0, 0, 0, 0], support: "", alt: "" }, ...verdict(alt, caption).assessments],
+        };
       },
     });
     assert.equal(result.image?.alt_text, alt, subject);

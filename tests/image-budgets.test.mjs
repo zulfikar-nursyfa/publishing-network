@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ImageLimit, reserveImageCall } from "@/lib/ai/image-budget";
+import { IMAGE_SEARCH_MODEL, imageSearchUnits, ImageLimit, reserveImageCall } from "@/lib/ai/image-budget";
 import { discoveryStep } from "@/lib/images/pipeline";
 import { generateForJob } from "@/lib/ai/usage";
+import { GeminiError } from "@/lib/ai/gemini";
 import { generateForEditor } from "@/lib/ai/editor";
 import { automationFixture } from "./automation-fixture.mjs";
 import { network } from "@/lib/images/network";
@@ -18,6 +19,7 @@ test("extra searches default to one, respect a zero limit and stop after a reduc
       config,
       generate: async (request) => {
         if (!request.search) return plan;
+        assert.equal(request.model, IMAGE_SEARCH_MODEL);
         searches++;
         return { candidates: [] };
       },
@@ -43,6 +45,7 @@ test("an unaffordable Google reservation still permits a single public photo sea
   const net = network(async (url) => {
     if (url.pathname === "/robots.txt") return { status: 404 };
     if (url.hostname === "upload.wikimedia.org") return { status: 200, raw: await photo() };
+    if (url.hostname === "wordpress.com") return { status: 404 };
     assert.equal(url.hostname, "api.wikimedia.org");
     if (url.pathname.endsWith("/search/page")) {
       actions.push("catalog");
@@ -187,4 +190,48 @@ test("a refused worker or editor image reservation cannot start a paid Gemini re
     ["draft", null, "illustrate", 4096],
     [null, "session", "search", 2048],
   ]);
+});
+
+test("image grounding bills the prompt once even if Google reports multiple queries", () => {
+  assert.equal(IMAGE_SEARCH_MODEL, "gemini-2.5-flash-lite");
+  assert.equal(imageSearchUnits(IMAGE_SEARCH_MODEL, 4), 1);
+  assert.equal(imageSearchUnits("gemini-3.8-flash", 4), 4);
+});
+
+test("a project without the fixed-price model still searches and screens real public pages", async () => {
+  const { context, config } = fixture();
+  context.pages[0].image_url = null;
+  context.job.state.skipped_pages = [
+    { url: "https://health.test/care", reason: "Published 2020-01-01, before this story" },
+    { url: "https://private.test/page", reason: "Login page" },
+  ];
+  const seen = [];
+  const net = network(async (url) => {
+    if (url.pathname === "/robots.txt") return { status: 404 };
+    seen.push(url.href);
+    if (url.hostname === "api.wikimedia.org") return { status: 429 };
+    if (url.hostname === "wordpress.com")
+      return {
+        status: 200,
+        body: "<rss><channel><item><title>Clinic</title><link>https://clinic.test/gallery</link></item></channel></rss>",
+      };
+    if (url.pathname === "/care") return { status: 403 };
+    if (url.pathname === "/gallery")
+      return { status: 200, headers: { "content-type": "text/html" }, body: '<main><img src="/visit.jpg"></main>' };
+    if (url.pathname === "/visit.jpg") return { status: 200, raw: await photo() };
+    throw Error("Unexpected request");
+  });
+  const result = await run(context, {
+    config,
+    net,
+    generate: async (req) => {
+      if (req.search) throw new GeminiError("Gemini returned HTTP 404");
+      return req.previews ? verdict() : plan;
+    },
+  });
+  assert.equal(result.image.source_url, "https://clinic.test/gallery");
+  assert.ok(seen.includes("https://wordpress.com/tag/clinic/feed/"));
+  assert.ok(seen.includes("https://health.test/care"));
+  assert.doesNotMatch(seen.join(" "), /private.test|Unpublished|Private/);
+  assert.equal(context.pages.length, 1);
 });

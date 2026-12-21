@@ -26,7 +26,8 @@ export async function acquirePhoto(context, provider, net, selection, brief, gen
       fileIdentity(acquired) !== (selection.file ? selection.identity : item.originalIdentity)
     )
       throw Error("Photo changed");
-    return item;
+    // The signed proposal carries the crop verified during screening.
+    return { ...item, focal_x: selection.focal_x, focal_y: selection.focal_y };
   }
   if (!acquired.license || !acquired.bytes) throw Error("Missing receipt");
   const item = { candidate, ...(await preparePhoto(acquired.bytes)), license: acquired.license };

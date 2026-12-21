@@ -25,7 +25,7 @@ export const verdict = (alt = "A nurse monitoring a patient", support = "") => (
   choice: 1,
   issue: "none",
   requires_photo: false,
-  assessments: [{ issue: "none", alt, support }],
+  assessments: [{ issue: "none", alt, support, box: [350, 400, 650, 600] }],
 });
 
 export function fixture() {

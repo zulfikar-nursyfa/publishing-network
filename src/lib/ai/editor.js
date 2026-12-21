@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { reserveImageCall } from "./image-budget";
+import { imageSearchUnits, reserveImageCall } from "./image-budget";
 import { createGeminiClient, GeminiError, groundingResults, responseJson, responseUsage } from "./gemini";
 import { serverEnv } from "@/lib/env";
 import { responseSchema } from "@/lib/automation/draft-checks";
@@ -73,11 +73,12 @@ export async function generateForEditor(
     throw error;
   }
   const tokens = responseUsage(response);
+  const queries = search ? groundingResults(response).queries : 0;
   await settle(tokens ? "completed" : "uncertain", {
     prompt_tokens: tokens?.input ?? 0,
     generated_tokens: tokens?.output ?? 0,
     response_data: response,
-    searches: search ? groundingResults(response).queries : 0,
+    searches: imageRequest && search ? imageSearchUnits(model, queries) : queries,
     explanation: tokens ? null : "Provider usage missing; reservation retained",
   });
   return search ? response : schema.parse(responseJson(response));

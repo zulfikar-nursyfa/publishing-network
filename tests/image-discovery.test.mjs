@@ -7,6 +7,8 @@ import { photoKey, publicUrl } from "@/lib/images/candidate";
 import { network } from "@/lib/images/network";
 import { preparePhoto } from "@/lib/images/prepare";
 import { imageMode, resolveProvider } from "@/lib/images/providers";
+import { cropPosition } from "@/lib/image-framing";
+import { screeningProblem } from "@/lib/automation/drafting/photo-screen";
 import { discoveryStep, proposal } from "@/lib/images/pipeline";
 import { commitAlternative, eligible, editorSnapshot, seal, openSelection } from "@/lib/images/editor";
 import { LostLease } from "@/lib/automation/drafting/errors";
@@ -51,7 +53,7 @@ test("web source discovery recovers the actual original, respects robots, never 
       if (!req.previews) return { ...plan, authentic: true };
       assert.match(req.prompt, /Agency/);
       assert.match(req.prompt, /2025-12-01/);
-      assert.equal((await sharp(Buffer.from(req.previews[0], "base64")).metadata()).height, 752);
+      assert.equal((await sharp(Buffer.from(req.previews[0], "base64")).metadata()).height, 448);
       return verdict("David Kallery at a meeting", "David Kallery");
     },
   });
@@ -106,7 +108,7 @@ test("grounded research changes queries after rejection, uses only real returned
       }
       if (!req.previews) return plan;
       return queries.length === 1
-        ? { choice: 0, issue: "framing", assessments: [{ issue: "framing", support: "", alt: "" }] }
+        ? { choice: 0, issue: "framing", assessments: [{ issue: "framing", box: [0, 0, 0, 0], support: "", alt: "" }] }
         : verdict();
     },
   });
@@ -220,7 +222,12 @@ test("editor proposals are bound to user, site, article, both versions and mode,
     config,
     editor: true,
     net,
-    generate: async (req) => (req.previews ? verdict() : plan),
+    generate: async (req) => {
+      if (!req.previews) return plan;
+      const good = verdict();
+      good.assessments[0].box = [250, 800, 500, 950];
+      return good;
+    },
   });
   assert.equal(files.size, 0);
   const snapshot = editorSnapshot(context, config.mode),
@@ -244,6 +251,8 @@ test("editor proposals are bound to user, site, article, both versions and mode,
   };
   const saved = await commitAlternative(context, config, choice, assert.fail, net);
   assert.equal(saved.image.id, "new");
+  assert.ok(result.choices[0].focal_x >= 93);
+  assert.equal(saved.image.focal_x, result.choices[0].focal_x);
   assert.ok(saved.image.internal_test);
   for (const extra of [{ status: "approved" }, { private: true }, { wp_post_id: 7 }])
     assert.ok(!eligible({ ...context.article, ...extra }));
@@ -435,4 +444,38 @@ test("responsive gallery URLs retain comma-separated sizes without inventing num
       ["https://science.test/news/thumb.webp", 320],
     ],
   );
+});
+
+test("a passing model verdict cannot override clipped head bounds in any crop", async () => {
+  const frame = { width: 1200, height: 800, focal_x: 0, focal_y: 50 };
+  const box = [0, 480, 440, 720];
+  assert.match(screeningProblem({ choice: 1, issue: "none", box }, "press", frame), /wider/);
+  const adjusted = cropPosition(frame, box);
+  assert.ok(adjusted.focal_x > 50);
+  assert.equal(adjusted.focal_y, 0);
+  assert.deepEqual(cropPosition({ ...frame, ...adjusted }, box, true), adjusted);
+  for (const bad of [[0, 0, 1000, 1000], [0, 0, 0, 0], [0, 450, 700, 400], null])
+    assert.equal(cropPosition(frame, bad), null);
+  const { context, config, files } = fixture();
+  context.website.image_search_rounds = 0;
+  const result = await run(context, {
+    config,
+    net: { download: () => photo() },
+    generate: async (req) => {
+      if (!req.previews) return plan;
+      const good = verdict();
+      good.assessments[0].box = [100, 40, 900, 960];
+      return good;
+    },
+  });
+  assert.equal(result.image, null);
+  assert.equal(files.size, 0);
+});
+
+test("an advertised large photo survives the eight-candidate limit ahead of thumbnails", () => {
+  const small = Array.from({ length: 10 }, (_, i) => `<img src="/small-${i}.jpg" width="780" height="450">`).join("");
+  const html = small + '<img src="/hero.jpg" width="1600" height="900">';
+  const images = pagePhotos(html, html, "https://news.test/story");
+  assert.equal(images.length, 8);
+  assert.equal(images[0].variants[0].url, "https://news.test/hero.jpg");
 });

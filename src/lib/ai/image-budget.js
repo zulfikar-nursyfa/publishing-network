@@ -9,6 +9,13 @@ export class ImageLimit extends GeminiError {
   }
 }
 
+// This model is billed per grounded prompt, even when Google runs multiple queries.
+// Keep the reservation unit in migration 83 and settlement here in sync.
+export const IMAGE_SEARCH_MODEL = "gemini-2.5-flash-lite";
+export function imageSearchUnits(model, queries) {
+  return model === IMAGE_SEARCH_MODEL ? 1 : queries;
+}
+
 export async function reserveImageCall(db, websiteId, request, { job, worker, editorRequest } = {}) {
   const { data, error } = await db.rpc("reserve_image_ai_call", {
     target_website: websiteId,

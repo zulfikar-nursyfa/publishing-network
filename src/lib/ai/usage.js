@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { reserveImageCall } from "./image-budget";
+import { imageSearchUnits, reserveImageCall } from "./image-budget";
 import {
   createGeminiClient,
   GeminiError,
@@ -114,7 +114,7 @@ export async function generateForJob(
   const tokens = responseUsage(response);
   // Billed per search query on newer models and per grounded prompt on 2.5, so this is an upper estimate.
   const queries = search ? groundingResults(response).queries : 0;
-  const searches = selecting ? queries : Math.min(MAX_SEARCHES, queries);
+  const searches = selecting && search ? imageSearchUnits(model, queries) : Math.min(MAX_SEARCHES, queries);
   await settle(tokens ? "completed" : "uncertain", {
     prompt_tokens: tokens?.input ?? 0,
     generated_tokens: tokens?.output ?? 0,

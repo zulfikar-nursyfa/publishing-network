@@ -12,7 +12,7 @@ Internal dashboard for running a network of WordPress news sites (English and Ar
 
 ## Editorial quality rollout
 
-Apply migrations 77 through 82 in order before deploying the dashboard. Migration 77 extends the featured image lock to articles on the same site and checks existing reuse on approval. It leaves existing articles and media intact. New uploads require 1200 × 675 pixels or larger. Automatic illustrations incur a visual screening call before attachment. Health Network research requires quote-backed evidence from two independent publishers after one additional search and goes to human review.
+Apply migrations 77 through 83 in order before deploying the dashboard. Migration 77 extends the featured image lock to articles on the same site and checks existing reuse on approval. It leaves existing articles and media intact. New uploads require 1200 × 675 pixels or larger. Automatic illustrations incur a visual screening call before attachment. Health Network research requires quote-backed evidence from two independent publishers after one additional search and goes to human review.
 
 Migration 78 adds a service-only image index. The featured-images cron checks up to 12 stored originals every five minutes, prioritizing approved articles. It records whether each image meets the size requirement and saves its visual fingerprints without editing images, jobs, articles or approval status. Unreadable files retry after an hour. Exact duplicate checks work immediately. Similarity coverage grows as the scan finishes. URL-only images can be compared only by URL.
 
@@ -20,7 +20,7 @@ Migration 79 checks new uploads, stored alternatives and generated images again 
 
 Migration 80 requires a featured image for new review submissions, including manual articles. It leaves existing articles and jobs untouched. If screening exhausts the available choices, the verified text is saved as a draft. A site or network budget limit keeps the job queued at the same image step. The worker can retry after five minutes without consuming an attempt or discarding a pending illustration.
 
-Apply migrations 81 and 82 together for featured image discovery and per-website image budgets. Migration 82 removes the temporary test-image restriction in 81. Test images can reach the configured WordPress destination through normal approval and scheduling. Follow the [configuration, inventory and rollback guide](docs/featured-images.md). Use `FEATURED_IMAGE_MODE=web_test` for isolated internal testing. Unset or `legacy` preserves the existing selection flow. Shutterstock requires explicit purchase enablement.
+Apply migrations 81 through 83 together for featured image discovery and per-website image budgets. Migration 82 removes the temporary test-image restriction in 81. Test images can reach the configured WordPress destination through normal approval and scheduling. Follow the [configuration, inventory and rollback guide](docs/featured-images.md). Use `FEATURED_IMAGE_MODE=web_test` for isolated internal testing. Unset or `legacy` preserves the existing selection flow. Shutterstock requires explicit purchase enablement.
 
 Legacy automatic selection considers up to eight source URLs in batches of four. It screens up to four distinct photos together, showing the original and its wide and square crops. If another article takes a photo during selection, the worker remembers the conflict when retrying.
 

@@ -17,7 +17,7 @@ import {
   stageFeaturedOption,
 } from "@/lib/storage/featured-index";
 import { visualHashes } from "@/lib/storage/visual-match";
-import { featuredPreview } from "@/lib/storage/featured-quality";
+import { featuredDimensions, featuredPreview } from "@/lib/storage/featured-quality";
 import { ImageFileError, readImageFile } from "@/lib/storage/image-file";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_ARTICLE_IMAGE_BYTES, articleImageSchema, featuredImageSchema, fieldErrorsFrom } from "@/lib/validation";
@@ -67,18 +67,32 @@ export async function checkSavedImage(articleId, imageId, updatedAt) {
       .select("default_ai_model")
       .single();
     if (settingsError) return { error: "Could not load image screening settings." };
-    const request = await photoScreenRequest({ website, network, draft: article, includeCard: true }, [
-      { ...current, preview },
-    ]);
-    const result = await generateForEditor(admin, website.id, { ...request, imageRequest: randomUUID() });
-    const advice = screeningProblem(result, current.source_kind);
+    const request = await photoScreenRequest(
+      { website, network, draft: article, includeCard: true, checkPosition: true },
+      [{ ...current, preview }],
+    );
+    const result = await generateForEditor(admin, website.id, {
+      ...request,
+      maxOutputTokens: 2048,
+      imageRequest: randomUUID(),
+    });
+    const advice = screeningProblem(result, current.source_kind, { ...current, ...(await featuredDimensions(bytes)) });
     await recordAudit({
       action: "article.image_checked",
       entityType: "article",
       entityId: article.id,
       websiteId: website.id,
       actorId: user.id,
-      details: { image_id: imageId, passed: !advice, issue: result.issue },
+      details: {
+        image_id: imageId,
+        passed: !advice,
+        issue:
+          advice && result.issue === "none"
+            ? result.requires_photo && current.source_kind === "ai_generated"
+              ? "authenticity"
+              : "framing"
+            : result.issue,
+      },
     });
     const latest = await loadEditableArticle(articleId);
     if (

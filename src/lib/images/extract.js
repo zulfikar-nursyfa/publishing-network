@@ -1,4 +1,5 @@
 import "server-only";
+import { MIN_WIDTH, MIN_HEIGHT } from "@/lib/storage/featured-quality";
 import { Parser } from "htmlparser2";
 import { limits, photoKey, publicUrl } from "./candidate";
 
@@ -34,6 +35,10 @@ function srcset(value = "") {
     tokens.lastIndex = end + 1;
   }
   return variants;
+}
+
+export function hasLargeVariant(group) {
+  return group.variants.some((v) => v.width >= MIN_WIDTH && (v.height == null || v.height >= MIN_HEIGHT));
 }
 
 // Only URLs actually present on the page. A guessed "original" can point to a different photograph.
@@ -162,5 +167,8 @@ export function pagePhotos(html, article, base) {
       .slice(0, limits.variants);
     groups.set(id, group);
   }
-  return [...groups.values()].slice(0, limits.candidates);
+
+  return [...groups.values()]
+    .sort((a, b) => Number(hasLargeVariant(b)) - Number(hasLargeVariant(a)))
+    .slice(0, limits.candidates);
 }

@@ -1,4 +1,4 @@
--- Disposable database through 82. Prices give exact one-cent reservations per 1000 tokens.
+-- Disposable database through 83. Prices give exact one-cent reservations per 1000 tokens.
 begin;
 insert into public.ai_model_prices(model,input_per_million_usd,output_per_million_usd,search_per_thousand_usd)
 values('gemini-cost-test',10,10,14);
@@ -67,6 +67,23 @@ begin
   exception when sqlstate 'PN006' then null; end;
   update public.websites set image_search_rounds=2 where id=site;
   perform public.reserve_image_ai_call(site,null,null,editor,model,'search','second',0,1000);
+  -- For the prompt-priced model one search fits alongside the brief and a final screen.
+  update public.websites set image_budget_usd=.05, image_search_rounds=1 where id=site;
+  editor:=gen_random_uuid();
+  select * into entry from public.reserve_image_ai_call(site,null,null,editor,model,'screen','plan',0,100);
+  select * into entry from public.reserve_image_ai_call(site,null,null,editor,'gemini-2.5-flash-lite','search','fixed',1000,2048);
+  assert entry.reserved_cost_usd=.03591920;
+  perform public.settle_ai_call(entry.id,'completed',1000,500,null,null,1);
+  assert (select estimated_cost_usd=.0353 from public.ai_usage where id=entry.id);
+  perform public.reserve_image_ai_call(site,null,null,editor,model,'screen','final',0,1000);
+  begin
+    perform public.reserve_image_ai_call(site,null,null,editor,model,'screen','over',0,400);
+    raise exception 'Image cap ignored after search';
+  exception when sqlstate 'PN004' then null; end;
+  begin
+    perform public.reserve_image_ai_call(site,null,null,gen_random_uuid(),model,'search','query price',0,1);
+    raise exception 'Per-query model reserved as one prompt';
+  exception when sqlstate 'PN004' then null; end;
   update public.websites set image_budget_usd=0 where id=site;
   begin
     perform public.reserve_image_ai_call(site,null,null,gen_random_uuid(),model,'screen','disabled',0,1);
@@ -75,5 +92,9 @@ begin
   update public.jobs set status='succeeded',locked_by=null,locked_until=null where id=job;
   update public.jobs set status='queued',step='reillustrate' where id=job;
   assert (select image_request_id<>attempt from public.jobs where id=job);
+  update public.websites set image_budget_usd=.05 where id=site;
+  update public.jobs set status='running',step='illustrate',locked_by=worker,locked_until=now()+interval '2 minutes' where id=job;
+  select * into entry from public.reserve_image_ai_call(site,job,worker,null,'gemini-2.5-flash-lite','search','fixed worker',1000,2048);
+  assert entry.reserved_cost_usd=.03591920;
 end $$;
 rollback;

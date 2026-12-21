@@ -72,6 +72,21 @@ test("manual publishing ignores automation controls", async () => {
   assert.equal(calls.created, 1);
 });
 
+test("an expired preview stops a fresh write without interfering with reconciliation", async () => {
+  for (const existing of [false, true]) {
+    const { context, calls, publish } = setup({ existing });
+    context.article.origin = "automated";
+    context.article.seo = { metaDescription: "They will play on 19 December 2000." };
+    const result = await publish();
+    assert.equal(calls.created, 0);
+    if (existing) assert.equal(result.reconciled, true);
+    else {
+      assert.equal(result.retryable, false);
+      assert.match(result.error, /Upcoming event date has passed/);
+    }
+  }
+});
+
 test("an existing WordPress post is reconciled, never duplicated", async () => {
   const { calls, publish } = setup({ existing: true });
   assert.equal((await publish({ beforeWrite: () => "Slot expired" })).outcome, "published");

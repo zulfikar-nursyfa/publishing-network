@@ -1,5 +1,6 @@
 import { imageCredit, inlineImageIds, toWordPressContent } from "@/lib/publishing/content";
 import { WordPressError } from "@/lib/wordpress/client";
+import { staleArticleProblem } from "@/lib/automation/approval";
 
 /**
  * @typedef {{id: string, attemptCount: number, maxAttempts: number}} ClaimedPublication
@@ -99,6 +100,16 @@ export async function publishArticle(articleId, actorId, store, wordpressFor, op
       // A new post, or a draft left by unpublishing: either way WordPress gets the approved content.
       const reason = await options.beforeWrite?.();
       if (reason) return fail(reason, false);
+      const stale = staleArticleProblem(
+        {
+          ...context.article,
+          created_at: context.article.createdAt,
+          seo_title: context.article.seo?.seoTitle,
+          meta_description: context.article.seo?.metaDescription,
+        },
+        context.website.timezone,
+      );
+      if (stale) return fail("Return the article to draft. " + stale, false);
       const imageProblem = await store.imageProblem(context);
       if (imageProblem) return fail(`Return the article to draft. ${imageProblem}`, false);
       // Older connectors silently ignore unknown post meta. Check before uploading any media.

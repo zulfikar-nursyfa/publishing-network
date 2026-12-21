@@ -4,6 +4,7 @@
  */
 
 import { CURRENCY_CODES, latinDigits, numberPhrases } from "./numbers";
+import { outletCount } from "./publishers";
 
 const normalise = (value) => value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 export const words = (value) => normalise(value).match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -58,7 +59,13 @@ export function unsourcedFigures(article, evidence) {
       ? ""
       : label,
   );
-  const numericText = intervalText
+  // A decade cannot support a specific year, and a bare 95 is neither.
+  const numericText = latinDigits(intervalText)
+    .replace(/\b19([3-9]\d)(s)?\b/g, (year, short, decade, index, input) => {
+      if (!decade && !/(?:\b(?:in|of|from|model)|موديل|عام|سنة)\s+$/iu.test(input.slice(0, index))) return year;
+      const abbreviation = new RegExp("(?<![\\p{L}\\d])['‘’]" + short + (decade ?? "") + "\\b(?!['’%])", "iu");
+      return abbreviation.test(sourceWords) ? "" : year;
+    })
     .replace(/\b50\s*(?:percent|%)\s+(?:drop|decrease|decline|reduction)\b/gi, (term) =>
       /\b(?:halved|fell by half)\b/.test(sourceWords) ? "" : term,
     )
@@ -440,7 +447,10 @@ const qualifierIn = (context) => QUALIFIERS.map((pattern) => context.match(patte
  */
 function figureContexts(text, ahead = 4) {
   const contexts = new Map();
-  for (const clause of latinDigits(normalise(text)).split(/[;:!?،؛]|[.,](?=\s|$)/u)) {
+  const quantities = latinDigits(normalise(text))
+    .replace(/\b(?:rx|rtx|gtx)\s+\d{3,4}\b/gu, "gpu")
+    .replace(/[يت]سعى إلى/gu, "تستهدف");
+  for (const clause of quantities.split(/[;:!?،؛]|[.,](?=\s|$)/u)) {
     // In "10 goals in 20 appearances", goals are the unit for 10.
     const tokens = clause.replace(/(?<=\d )goals?\b/g, "").match(/\d+(?:\.\d+)?|[\p{L}\p{M}]+/gu) ?? [];
     const isFigure = (token) => /^\d/.test(token);
@@ -548,7 +558,10 @@ const OTHER_SENSES =
 export function addedActions(article, evidence) {
   const sourceWords = [...new Set(words(sourceText(evidence)))];
   const missing = ACTIONS.filter((family) => !sourceWords.some((word) => family.some((pattern) => pattern.test(word))));
-  const text = readerText(article).replace(FIRST_OF, "").replace(OTHER_SENSES, "");
+  const text = readerText(article)
+    .replace(FIRST_OF, "")
+    .replace(OTHER_SENSES, "")
+    .replace(/\b(?:(?:an|its|their) |well[- ])established\b|\bestablished (?=diagnostic protocols?\b)/giu, "");
   return [...new Set(words(text))].filter((word) => missing.some(([flagged]) => flagged.test(word)));
 }
 
@@ -683,26 +696,37 @@ export function unsourcedDates(article, evidence) {
 const APPLICATION_DEADLINE =
   /\b(?:applicants? must (?:apply|register|submit)\b[^.!?;\n]{0,100}?\bby|(?:applications?|registrations?|submissions?) (?:close|are due)(?: on| by)?|(?:application|registration|submission) deadline is)\s+|(?:على المتقدمين\s+(?:التسجيل|التقديم|تقديم الطلبات)[^.!؟؛\n]{0,100}?\s+(?:بحلول|في موعد أقصاه)|(?:آخر موعد|الموعد النهائي)\s+(?:للتقديم|للتسجيل|لتقديم الطلبات)\s+(?:هو|يوافق))\s+/giu;
 
-/** Present-tense application instructions with a full deadline that is already past. */
-function expiredApplicationDeadlines(article, today = new Date()) {
+const UPCOMING_EVENT =
+  /\b(?:upcoming (?:match|game|event|race|meeting)|will (?:play|face|meet|host|kick off|take place|begin|start)|is scheduled (?:for|to))\b|(?:اللقاء المرتقب|المباراة المرتقبة|المواجهة المرتقبة|المقرر إقامته[ا]?|سيواجه|ستقام|ستنطلق)/giu;
+
+/** Only the next date in the same sentence can belong to a forward-looking phrase. */
+function expiredDates(article, cue, today = new Date()) {
   const text = latinDigits(readerText(article));
   const currentDay = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-  const expired = [];
-  for (const match of text.matchAll(APPLICATION_DEADLINE)) {
-    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 60);
+  const expired = new Set();
+  for (const match of text.matchAll(cue)) {
+    const start = match.index + match[0].length;
+    const after = text
+      .slice(start, start + 120)
+      .split(/(?<!\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec))\.|[!?؟؛;\n]/iu)[0];
+    // For a range, use the end date so an event in progress is not already expired.
     const date = datesIn(after, false)
-      .filter(({ wording }) => after.startsWith(wording))
-      .at(-1);
+      .reverse()
+      .sort((a, b) => after.indexOf(a.wording) - after.indexOf(b.wording))[0];
     if (!date) continue;
-    const year = after.slice(date.wording.length).match(/^,?\s+(\d{4})(?!\d)/)?.[1];
-    if (!year) continue;
+    const offset = after.indexOf(date.wording);
+    const year = after.slice(offset + date.wording.length).match(/^,?\s+(\d{4})(?!\d)/);
+    if (cue === APPLICATION_DEADLINE && (offset || !year)) continue;
     const [month, day] = date.key.split("-").map(Number);
-    const deadline = new Date(Date.UTC(Number(year), month, day));
-    if (deadline.getUTCMonth() === month && deadline.getTime() < currentDay) {
-      expired.push(after.slice(0, after.indexOf(year, date.wording.length) + year.length));
-    }
+    // Use the date closest to the draft for yearless events across New Year.
+    const written = article.created_at ? new Date(article.created_at) : today;
+    const years = year ? [Number(year[1])] : [-1, 0, 1].map((n) => written.getUTCFullYear() + n);
+    const event = years
+      .map((y) => new Date(Date.UTC(y, month, day)))
+      .sort((a, b) => Math.abs(a - written) - Math.abs(b - written))[0];
+    if (event.getUTCMonth() === month && event.getTime() < currentDay) expired.add(date.wording + (year?.[0] ?? ""));
   }
-  return expired;
+  return [...expired];
 }
 
 const AI_TEXT = [
@@ -756,7 +780,48 @@ const DOSING = [
   /\d+(?:[.,]\d+)?\s?(?:ملغ|ملغم|مغ|ميكروغرام|مل|وحدة)\s+(?:يومي(?:ًا|اً|ا)|في اليوم|مرة|مرتين|كل)/gu,
 ];
 
-export const dosingInstructions = (article) => DOSING.flatMap((pattern) => readerText(article).match(pattern) ?? []);
+export function dosingInstructions(article) {
+  const text = latinDigits(readerText(article));
+  return DOSING.flatMap((pattern) => text.match(pattern) ?? []);
+}
+
+const GLUCOSE_PROMISE =
+  /\b(?:without (?:raising|increasing|spiking)|(?:will not|won['’]t|does not) (?:raise|increase|spike)) (?:your )?(?:blood sugar|(?:blood )?glucose)\b|(?:بدون|دون|بلا) (?:زيادة|رفع|ارتفاع) (?:مستويات |مستوى |نسبة )?(?:الغلوكوز|الجلوكوز|سكر الدم|السكر في الدم)/giu;
+
+// FoodSafety.gov whole beef roasts: https://www.foodsafety.gov/food-safety-charts/meat-poultry-charts
+function roastWarnings(text) {
+  if (!/\b(?:rib roast|prime rib|roast beef|beef roast|roasting beef)\b|لحم البقر المشوي|ضلع بقري/iu.test(text))
+    return [];
+  const internal =
+    /(?:internal temperature|meat thermometer|حرارة داخلية|الحرارة الداخلية)[^.!?\n]{0,85}?(\d{2,3}(?:\.\d+)?)\s*°\s*([FCفس])/giu;
+  const recipe = latinDigits(text);
+  const targets = [...recipe.matchAll(internal)];
+  const low = targets.filter(([, value, unit]) => Number(value) < (/[Fف]/i.test(unit) ? 145 : 63));
+  if (low.length) return low.map(([, value, unit]) => value + "°" + unit);
+  const rest =
+    /(?:\b(?:rest|stand)(?:s|ing)?\b|يرتاح|تركه)[^.!?\n]{0,45}?(?:\b(?:[3-9]|\d{2}|three|four|five|ten|fifteen|twenty) (?:minutes?|mins?)\b|(?:ثلاث|[3-9]|\d{2}) دقائق)/iu;
+  return targets.length && !rest.test(recipe) ? ["check rest time"] : [];
+}
+
+// A year elsewhere on the same page may describe an entirely different film.
+function filmYears(text, evidence) {
+  const found = [];
+  const credits = text.match(/\b(?:films?|movies?)\b[^.!?\n]{0,500}/gi) ?? [];
+  for (const [, title, year] of credits
+    .join("\n")
+    .matchAll(/\b([A-Z][\w'-]*(?: (?:[A-Z][\w'-]*|of|the|and)){1,7}) (?:in |\()((?:19|20)\d\d)\b/g)) {
+    const name = words(title).join(" ");
+    const pages = evidence.filter((page) => {
+      const source = " " + words([page.title, page.text].join(" ")).join(" ") + " ";
+      return [name + " in " + year, name + " " + year, year + " s " + name, year + " " + name].some((pair) =>
+        source.includes(" " + pair + " "),
+      );
+    });
+    if (!pages.some((page) => page.primary) && outletCount(pages.filter((page) => URL.canParse(page.url))) < 2)
+      found.push(title + " (" + year + ")");
+  }
+  return found;
+}
 
 /** Prefixes of the warnings below, so a re-check can replace them. */
 export const TEXT_WARNINGS = [
@@ -778,7 +843,44 @@ export const TEXT_WARNINGS = [
   "Medical review claimed",
   "Medicine or dose instructions",
   "Application deadline has passed",
+  "Upcoming event date has passed",
+  "Blood glucose guarantee",
+  "Food safety temperature",
+  "Film release year needs corroboration",
 ];
+
+function formatWarnings(checks) {
+  return checks
+    .filter(([, , found]) => found.length)
+    .map(([title, hint, found]) => `${title} (${hint}): ${list(found)}`);
+}
+
+export function freshnessWarnings(article, today) {
+  return formatWarnings([
+    [
+      TEXT_WARNINGS[17],
+      "verify the current edition and its application rules",
+      expiredDates(article, APPLICATION_DEADLINE, today),
+    ],
+    [
+      TEXT_WARNINGS[18],
+      "update the preview or describe the original schedule",
+      expiredDates(article, UPCOMING_EVENT, today),
+    ],
+  ]);
+}
+
+export function safetyWarnings(article) {
+  const text = readerText(article);
+  return formatWarnings([
+    [TEXT_WARNINGS[19], "remove promises about blood sugar response", text.match(GLUCOSE_PROMISE) ?? []],
+    [
+      TEXT_WARNINGS[20],
+      "verify the minimum internal temperature and rest time against official guidance",
+      roastWarnings(text),
+    ],
+  ]);
+}
 
 /** All of the checks above as reviewer warnings; `kind` is the website's network type. */
 export function textWarnings(article, evidence, { language, today, kind = "general" } = {}) {
@@ -798,9 +900,9 @@ export function textWarnings(article, evidence, { language, today, kind = "gener
     [TEXT_WARNINGS[12], "check the source's dates", unsourcedDates(article, evidence)],
     [TEXT_WARNINGS[13], "keep facts the sources give separately apart", addedCausalLinks(article, evidence)],
     [
-      TEXT_WARNINGS[17],
-      "verify the current edition and its application rules",
-      expiredApplicationDeadlines(article, today),
+      TEXT_WARNINGS[21],
+      "check the title and year against a primary source or two independent publishers",
+      filmYears(readerText(article), evidence),
     ],
     ...(kind === "health"
       ? [
@@ -814,7 +916,5 @@ export function textWarnings(article, evidence, { language, today, kind = "gener
         ]
       : []),
   ];
-  return checks
-    .filter(([, , found]) => found.length)
-    .map(([title, hint, found]) => `${title} (${hint}): ${list(found)}`);
+  return [...freshnessWarnings(article, today), ...safetyWarnings(article), ...formatWarnings(checks)];
 }

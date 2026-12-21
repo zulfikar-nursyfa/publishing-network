@@ -35,7 +35,9 @@ export async function approveIfAllowed(db, { job, website, articleId }) {
 
   const current = await db
     .from("articles")
-    .select("id,website_id,origin,version,category_id")
+    .select(
+      "id,website_id,origin,version,category_id,title,excerpt,body,seo_title,meta_description,created_at,sensitive",
+    )
     .eq("website_id", job.website_id)
     .eq("id", articleId)
     .eq("status", "in_review")

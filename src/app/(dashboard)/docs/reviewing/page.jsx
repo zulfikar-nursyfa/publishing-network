@@ -43,6 +43,13 @@ export default function ReviewingPage() {
               since that warning reads the same whatever the checker found; after a re-check, mark it again.
             </span>
           </Step>
+          <Step title="Check safety and timing">
+            For an automated draft with unresolved verification or safety concerns, correct the text and use{" "}
+            <strong>Save and re-check</strong>. If you verified the flagged wording independently, record the evidence
+            in the review note before approval. Check medicine instructions, dietary promises and cooking temperatures
+            against authoritative guidance. Update expired deadlines and event previews before approval. The system
+            checks them again before sending a new post to WordPress.
+          </Step>
           <Step title="Save the finished version">
             Check Headline, Body, Excerpt, Category and Sources. Body is a text editor with headings, bold, italic,
             lists and quotes. Its toolbar also adds a <strong>Link</strong> to the selected words, an{" "}

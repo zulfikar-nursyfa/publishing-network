@@ -110,6 +110,18 @@ function sourceShingles(tokens, length) {
     const run = tokens.slice(index, index + length);
     const prose = run.filter((word) => !/^\p{Lu}|\p{N}/u.test(word) && !TITLE_CONNECTORS.has(word.toLowerCase()));
     if (prose.length <= allowedProse) continue;
+    // Count a lower-case job title following a long proper name as part of the attribution.
+    if (
+      length === 12 &&
+      run.filter((t) => /^\p{Lu}/u.test(t)).length >= 4 &&
+      /\b(?:vice president|director|head|chief executive) of\b/i.test(run.join(" ")) &&
+      prose.every((t) =>
+        /^(?:de|del|van|von|vice|president|director|head|chief|executive|data|analytics|technology|operations|marketing|communications|finance)$/i.test(
+          t,
+        ),
+      )
+    )
+      continue;
     phrases.push([words(run.join(" ")).join(" "), index]);
   }
   return phrases;

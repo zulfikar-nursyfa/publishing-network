@@ -7,7 +7,7 @@ import { coverageWindowDays } from "./collect";
 export function requestCorrection(state, verificationWarnings) {
   if (state.correction || !state.draft) return false;
   const draftProblems = (state.warnings ?? []).filter((w) =>
-    /^(Shorten the headline|The draft has no category|Dates not found|Medicine or dose instructions|Health claims of certainty|Medical review claimed|AI wording|Application deadline)/.test(
+    /^(Shorten the headline|The draft has no category|Dates not found|Names not found|Claims of scale|Medicine or dose instructions|Health claims of certainty|Medical review claimed|AI wording|Application deadline|Upcoming event|Food safety|Blood glucose|Film release)/.test(
       w,
     ),
   );

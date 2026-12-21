@@ -363,7 +363,7 @@ export async function transitionArticle(articleId, _prev, formData) {
     const problem =
       name === "submit"
         ? await articleImageProblem(admin, article, { submitting: true })
-        : await approvalProblem(admin, article);
+        : await approvalProblem(admin, article, note);
     if (problem) return { error: problem };
   }
   // The status filter makes the transition atomic: a concurrent change makes this update a no-op.

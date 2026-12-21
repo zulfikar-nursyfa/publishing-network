@@ -9,9 +9,14 @@ export function rejectedBefore(state, bytes, hashes) {
 
 // Persist only fingerprints, never the rejected bytes or the source's preview.
 export function rememberRejected(state, rejected = []) {
-  for (const { identity, hashes } of rejected) {
+  for (const { identity, hashes, asset, originalIdentity } of rejected) {
     state.rejected_images ??= [];
     if (!state.rejected_images.some((item) => item.identity === identity))
-      state.rejected_images.push({ identity, hashes });
+      state.rejected_images.push({
+        identity,
+        hashes,
+        ...(asset ? { asset } : {}),
+        ...(originalIdentity ? { originalIdentity } : {}),
+      });
   }
 }

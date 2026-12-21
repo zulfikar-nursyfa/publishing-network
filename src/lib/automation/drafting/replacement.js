@@ -46,7 +46,7 @@ export async function duplicateToReplace(db, article, image, state = {}) {
 export async function attachReplacement(db, job, article, image, previous) {
   // An explicit focal pair runs migration 75's parent row lock and status check,
   // including on insert. The old object is retained for recovery.
-  const fields = { ...image, focal_x: 50, focal_y: 50 };
+  const fields = { focal_x: 50, focal_y: 50, ...image };
   const query = previous
     ? db
         .from("article_images")
@@ -82,6 +82,8 @@ export async function attachReplacement(db, job, article, image, previous) {
     details: {
       job_id: job.id,
       image_id: data.id,
+      image_provider: image.provider_asset?.split(":")[0],
+      internal_test: image.internal_test,
       replaced_duplicate: Boolean(previous && !previous.undersized),
       replaced_thumbnail: Boolean(previous?.undersized),
     },

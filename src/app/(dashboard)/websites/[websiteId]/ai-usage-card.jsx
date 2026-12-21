@@ -15,7 +15,7 @@ const STEPS = [
 /** This month's estimated AI spend for one website, by drafting step and per drafted article. */
 export async function AiUsageCard({ supabase, website }) {
   const since = monthStartUtc();
-  const [{ data: rows, error }, { count: drafted, error: draftedError }] = await Promise.all([
+  const [{ data: rows, error }, { count: drafted, error: draftedError }, imageUsage] = await Promise.all([
     supabase.rpc("website_month_usage", { target_website: website.id, target_month: since.slice(0, 10) }),
     supabase
       .from("jobs")
@@ -23,6 +23,7 @@ export async function AiUsageCard({ supabase, website }) {
       .eq("website_id", website.id)
       .eq("status", "succeeded")
       .gte("updated_at", since),
+    supabase.from("website_image_spend").select("spend_usd").eq("website_id", website.id).maybeSingle(),
   ]);
   if (error || draftedError)
     return (
@@ -53,6 +54,17 @@ export async function AiUsageCard({ supabase, website }) {
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
               <div className={share >= 90 ? "h-full bg-red-500" : "h-full bg-primary"} style={{ width: `${share}%` }} />
             </div>
+          </div>
+          <div className="text-sm">
+            Featured image AI ·{" "}
+            {imageUsage.error ? "Usage unavailable" : formatUsd(Number(imageUsage.data?.spend_usd ?? 0))}
+            {!imageUsage.error &&
+              website.monthly_image_budget_usd != null &&
+              " of " + formatUsd(Number(website.monthly_image_budget_usd))}
+            <p className="text-xs text-muted-foreground">
+              Includes outstanding image reservations from earlier months, which are excluded from the monthly total
+              above.
+            </p>
           </div>
           <dl className="grid grid-cols-3 gap-3 text-sm">
             <div>

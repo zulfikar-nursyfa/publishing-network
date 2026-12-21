@@ -1,6 +1,9 @@
 import "server-only";
+import { imageMode } from "@/lib/images/providers";
+import { discoveryStep } from "@/lib/images/pipeline";
 import { randomUUID } from "node:crypto";
 import { generateForJob } from "@/lib/ai/usage";
+import { ImageLimit } from "@/lib/ai/image-budget";
 import { serverEnv } from "@/lib/env";
 import {
   downloadArticleImage,
@@ -80,7 +83,18 @@ export async function pickImage(
   { source = sourceImage, generate = aiImage, screen = screenPhotos, download = downloadArticleImage } = {},
 ) {
   const { db, job, article, story, sources, pages, assertControls } = context;
+  const mode = imageMode();
+  if (mode === "legacy" && job.state.image_search) {
+    // A rollback cannot turn a previously screened test choice into an ordinary source image.
+    return {
+      image: null,
+      rejected: job.state.image_search.rejected,
+      warnings: ["Source image not added: image mode changed. Choose an image or retry selection."],
+    };
+  }
   const pending = job.state.pending_illustration;
+  if (mode !== "legacy" && !pending && !job.state.illustration_retry && !job.state.image_fallback)
+    return discoveryStep(context, job.state.image_search, save);
   const requiresPhoto = job.state.verification?.requires_photo;
   const photoWarning =
     "Source image not added: choose an authentic, credited photograph of the subject. AI illustrations are unsuitable.";
@@ -124,11 +138,15 @@ export async function pickImage(
         code: FEATURED_IMAGE_REUSED,
       });
     if (pending) {
-      if (!(await screen(context, [{ preview: pendingPreview, source_kind: "ai_generated" }]))) {
+      const screened = await screen({ ...context, includeCard: mode !== "legacy" }, [
+        { preview: pendingPreview, source_kind: "ai_generated" },
+      ]);
+      if (!screened) {
         const error = new Error("Illustration did not pass editorial screening. Choose a relevant image.");
         error.rejected = [fingerprint];
         throw error;
       }
+      if (screened.alt_text) fields.alt_text = screened.alt_text;
       await assertControls();
     }
     saving = true;
@@ -142,6 +160,11 @@ export async function pickImage(
     const rejected =
       (conflict || error.requiresPhoto) && fingerprint?.identity ? [fingerprint] : (error.rejected ?? []);
     if (image && (!saving || conflict)) await removeArticleImage(db, image.storage_path);
+    if (error instanceof ImageLimit)
+      return {
+        image: null,
+        warnings: [...warnings, "Source image not added: " + error.message + " Choose or upload an image."],
+      };
     if (requiresPhoto || error.requiresPhoto)
       return {
         image: null,
@@ -166,7 +189,7 @@ export async function pickImage(
 export async function illustrateStep(db, job, worker, { state, context, assertControls }) {
   state.article_id ??= randomUUID();
   const article = { id: state.article_id, website_id: job.website_id };
-  const { image, warnings, fallback, pending, retry, visual, rejected } = await pickImage({
+  const { image, warnings, fallback, pending, retry, visual, rejected, progress } = await pickImage({
     ...context,
     db,
     job,
@@ -176,6 +199,11 @@ export async function illustrateStep(db, job, worker, { state, context, assertCo
     pages: state.evidence,
     assertControls,
   });
+  if (progress) {
+    state.image_search = progress;
+    return [];
+  }
+  delete state.image_search;
   rememberRejected(state, rejected);
   if (pending) {
     state.pending_illustration = pending;

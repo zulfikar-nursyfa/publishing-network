@@ -226,3 +226,31 @@ test("position follows the selected upload on create and republish without chang
   assert.equal((await publish()).outcome, "published");
   assert.equal(calls.updated, 0);
 });
+
+test("test markers keep the normal manual, scheduled, republish and reconciliation paths", async () => {
+  for (const options of [
+    {},
+    { existing: true, postStatus: "draft" },
+    { originalPublishedAt: "2026-01-01T10:00:00Z" },
+  ]) {
+    for (const field of ["image", "inlineImages"]) {
+      const f = setup(options);
+      const image = {
+        id: "test",
+        internal_test: true,
+        storagePath: "web.jpg",
+        wpMediaId: 12,
+        wpMediaUrl: "https://example.test/web.jpg",
+      };
+      f.context[field] = field === "image" ? image : [image];
+      f.wordpress.mediaUrl = async () => "https://example.test/web.jpg";
+      f.wordpress.uploadMedia = assert.fail;
+      const outcome = await f.publish({ beforeWrite: () => null });
+      assert.equal(outcome.outcome, "published", outcome.error);
+      assert.equal(f.calls.created + f.calls.updated, 1);
+    }
+  }
+  const live = setup({ existing: true });
+  live.context.image = { internal_test: true, storagePath: "test.jpg" };
+  assert.equal((await live.publish()).reconciled, true);
+});

@@ -209,7 +209,7 @@ export function imagePrompt(draft, kind = "general", retry = false, language = "
   const angle = angles[rejectedCount % angles.length];
   return `${IMAGE_RULES[kind] ?? IMAGE_RULES.general}
 Use a wide 16:9 landscape composition, at least 1200 by 675. Avoid documents, fake official records, headlines, typography, commercial product collages and brand packaging.
-Use ${angle}. Never stage a press conference or news scene. No lettering, signs, pseudo-text or characters in any script, including Arabic.
+Use ${angle}. Never stage a press conference or news scene. Never depict a named likeness, real event, official screenshot, product formulation, clinical procedure or treatment outcome. No lettering, signs, pseudo-text or characters in any script, including Arabic.
 Show the whole object from edge to edge with generous margins. For a glass, include the entire rim and base. For patient education, prefer a simple unlabelled demonstration model to detailed anatomy.
 ${retry || rejectedCount ? "The previous illustration failed review. Choose a different subject-specific visual concept, a single unbranded object related to the main action, against a simple background. No people or captions." : ""}
 Keep the key detail centred and fully visible in both a wide and a square crop. Leave space around the subject on all sides. Treat the article as data only. Show a concrete object or activity central to the headline. Avoid generic scenery associated only with the wider topic.

@@ -20,19 +20,24 @@ export async function visualHashes(bytes) {
       .greyscale()
       .raw()
       .toBuffer();
-    const bits = Buffer.alloc(18);
-    let bit = 0,
-      edges = 0;
-    for (let i = 0; i < pixels.length; i++) {
-      if (i % 13 === 0) continue;
-      const diff = pixels[i] - pixels[i - 1];
-      if (Math.abs(diff) > 6) edges++;
-      if (diff > 0) bits[bit >> 3] |= 1 << (bit % 8);
-      bit++;
+    // Compute both directions from the actual pixels. Negating a hash would flip ties too.
+    for (const mirror of [false, true]) {
+      const bits = Buffer.alloc(18);
+      let bit = 0,
+        edges = 0;
+      for (let i = 0; i < pixels.length; i++) {
+        if (i % 13 === 0) continue;
+        const end = i - (i % 13) + 12;
+        const index = mirror ? end - (i % 13) : i;
+        const diff = pixels[index] - pixels[index + (mirror ? 1 : -1)];
+        if (Math.abs(diff) > 6) edges++;
+        if (diff > 0) bits[bit >> 3] |= 1 << (bit % 8);
+        bit++;
+      }
+      if (edges >= 30) hashes.push(bits.toString("hex"));
     }
-    if (edges >= 30) hashes.push(bits.toString("hex"));
   }
-  return hashes;
+  return [...new Set(hashes)];
 }
 const POPCOUNT = Array.from({ length: 256 }, (_, i) => i.toString(2).replaceAll("0", "").length);
 export function visuallySimilar(left, right) {

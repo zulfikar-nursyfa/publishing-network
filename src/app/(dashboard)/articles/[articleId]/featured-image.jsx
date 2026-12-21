@@ -1,5 +1,7 @@
 "use client";
 
+import { internalImage, TEST_WARNING } from "@/lib/images/release";
+import { ImageAlternatives } from "./image-alternatives";
 import { startTransition } from "react";
 import { ImageIcon, Trash2 } from "lucide-react";
 import { recheckArticle } from "@/app/actions/articles";
@@ -18,7 +20,7 @@ import { ImagePosition, cropStyle } from "./image-position";
 
 const describe = (image) => `${IMAGE_SOURCE_KINDS[image.source_kind]}${image.credit ? ` · ${image.credit}` : ""}`;
 
-export function FeaturedImage({ articleId, image, options = [], readOnly, canRecheck, canReject }) {
+export function FeaturedImage({ websiteId, canFind, articleId, image, options = [], readOnly, canRecheck, canReject }) {
   const [state, action, pending] = useActionStateWithNotice(saveFeaturedImage.bind(null, articleId), {});
   const errors = state.fieldErrors ?? {};
 
@@ -29,6 +31,9 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
       description="Prefer owned, then licensed, then official press images. AI illustrations are labelled as such when published."
       actions={image?.wp_media_id ? <Badge tone="green">in WordPress</Badge> : null}
     >
+      {internalImage(image) && (
+        <p className="mb-4 text-sm font-medium text-amber-800 dark:text-amber-300">{TEST_WARNING}</p>
+      )}
       {image && readOnly ? <p className="mb-5 text-sm text-muted-foreground">{describe(image)}</p> : null}
       {readOnly ? (
         image ? (
@@ -55,6 +60,9 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
           </fieldset>
         </form>
       )}
+      {canFind && !readOnly && !image?.wp_media_id && (
+        <ImageAlternatives key={image?.updated_at ?? "empty"} articleId={articleId} websiteId={websiteId} />
+      )}
       {image?.storage_path && !readOnly ? (
         <ActionForm action={checkSavedImage.bind(null, articleId, image.id, image.updated_at)} className="mt-2">
           <SubmitButton
@@ -71,7 +79,7 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
         <ActionForm action={recheckArticle.bind(null, articleId)} className="mt-2">
           <SubmitButton
             variant="secondary"
-            confirm="Check the last saved draft and its sources? Unsaved edits are excluded. A missing, undersized or reused automated image may be replaced. This uses one verification call and up to five image calls, subject to budget."
+            confirm="Check the last saved draft and its sources? Unsaved edits are excluded. A missing, undersized or reused automated image may be replaced. This uses one verification call and image discovery calls, subject to budget."
             confirmLabel="Re-check saved draft"
           >
             Re-check saved draft
@@ -82,7 +90,7 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
         <ActionForm action={rejectFeaturedImage.bind(null, articleId, image.id, image.updated_at)} className="mt-2">
           <SubmitButton
             variant="secondary"
-            confirm="Remove this image and look for a different one? This uses the saved draft and up to five image calls within your budget. If none pass review, the image will stay empty."
+            confirm="Remove this image and look for a different one? This uses the saved draft and image discovery calls within your budget. If none pass review, the image will stay empty."
             confirmLabel="Reject and replace"
           >
             Reject and replace
@@ -112,7 +120,10 @@ export function FeaturedImage({ articleId, image, options = [], readOnly, canRec
                     className="mb-2 aspect-video w-full rounded-md object-contain"
                   />
                 ) : null}
-                <div className="mb-2 text-xs text-muted-foreground">{describe(option)}</div>
+                <div className="mb-2 text-xs text-muted-foreground">
+                  {describe(option)}
+                  {internalImage(option) ? " · " + TEST_WARNING : ""}
+                </div>
                 {readOnly ? null : (
                   <ActionForm action={chooseFeaturedImage.bind(null, articleId, option.id)}>
                     <SubmitButton variant="secondary" size="sm" pendingLabel="Switching…">

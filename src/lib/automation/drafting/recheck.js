@@ -1,4 +1,5 @@
 import "server-only";
+import { imageMode } from "@/lib/images/providers";
 import { generateForJob } from "@/lib/ai/usage";
 import {
   checkVerification,
@@ -77,7 +78,7 @@ async function loadArticle(db, job) {
     db
       .from("articles")
       .select(
-        "id, website_id, title, excerpt, body, seo_title, meta_description, category_id, status,origin,human_edited_at,private,wp_post_id,approved_at,published_at,version",
+        "id, website_id, title, excerpt, body, seo_title, meta_description, category_id, sensitive,status,origin,human_edited_at,private,wp_post_id,approved_at,published_at,version",
       )
       .eq("id", job.article_id)
       .eq("website_id", job.website_id)
@@ -125,6 +126,7 @@ export function failedRecheckWarnings(previous = [], error, message) {
 /** Refresh sources after edits. Pasted evidence is authoritative, cached copies are a fallback. */
 async function recollectStep(db, job, worker, { context, read = collectEvidence }) {
   const state = structuredClone(job.state);
+  delete state.image_search;
   delete state.image_fallback;
   delete state.replace_featured;
   delete state.illustration_retry;
@@ -151,7 +153,7 @@ async function recollectStep(db, job, worker, { context, read = collectEvidence 
       if (isListing(url)) return { warning: `Re-check needs a direct article link instead of a listing: ${url}` };
       if (cached?.pasted) return { page: cached };
       try {
-        const page = await read(url, context.sources, { robots });
+        const page = await read(url, context.sources, { images: imageMode() === "web_test", robots });
         if (isListing(page.url))
           return { warning: `Re-check needs a direct article link instead of a listing: ${url}` };
         return { page };
@@ -237,6 +239,7 @@ async function reverifyStep(db, job, worker, { context, model, assertControls })
   const replacement = await duplicateToReplace(db, article, article.featured, state);
   if (replacement) state.replace_featured = { ...replacement, version: article.version };
   const imageNeeded = !article.hasImage || Boolean(replacement);
+  if (imageNeeded) state.image_version = article.version;
   return { state, next: imageNeeded ? "reillustrate" : null };
 }
 
@@ -247,17 +250,24 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
   const prior = state.replace_featured;
   const current = prior && (await duplicateToReplace(db, article, article.featured, state));
   if (
-    prior
+    (state.image_version != null && state.image_version !== article.version) ||
+    article.private ||
+    article.wp_post_id ||
+    article.published_at ||
+    article.approved_at ||
+    (prior
       ? current?.id !== prior.id || current.updated_at !== prior.updated_at || prior.version !== article.version
-      : article.hasImage
+      : article.hasImage)
   ) {
+    delete state.image_search;
+    delete state.image_version;
     delete state.replace_featured;
     delete state.illustration_retry;
     delete state.image_fallback;
     delete state.pending_illustration;
     return { state, next: null };
   }
-  const { warnings, fallback, pending, retry, visual, rejected } = await pickImage(
+  const { warnings, fallback, pending, retry, visual, rejected, progress } = await pickImage(
     {
       ...context,
       db,
@@ -270,16 +280,29 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
     },
     async (image, hashes) => {
       const latest = await loadArticle(db, job);
-      if (latest.version !== article.version) throw new Error("Article changed during illustration");
+      if (
+        latest.version !== article.version ||
+        latest.status !== article.status ||
+        latest.private ||
+        latest.wp_post_id ||
+        latest.approved_at ||
+        latest.published_at ||
+        (!prior && latest.hasImage)
+      )
+        throw new Error("Article changed during illustration");
       if (prior) {
         const match = await duplicateToReplace(db, latest, latest.featured, state);
         if (match?.id !== prior.id || match.updated_at !== prior.updated_at)
           throw new Error("Image changed during illustration");
       }
       await stageFeaturedCheck(db, latest, image.storage_path, hashes);
+      await assertControls();
       return attachReplacement(db, job, latest, image, prior);
     },
   );
+  if (progress)
+    return { state: { ...state, image_search: progress, image_version: article.version }, next: "reillustrate" };
+  delete state.image_search;
   rememberRejected(state, rejected);
   if (pending) return { state: { ...state, pending_illustration: pending }, next: "reillustrate" };
   delete state.image_fallback;
@@ -287,6 +310,7 @@ async function reillustrateStep(db, job, worker, { context, assertControls }) {
   if (fallback) return { state: { ...state, image_fallback: fallback }, next: "reillustrate" };
   if (retry) return { state: { ...state, illustration_retry: true }, next: "reillustrate" };
   delete state.illustration_retry;
+  delete state.image_version;
   delete state.replace_featured;
   if (visual) state.featured_visual = visual;
   if (prior && warnings.length) warnings.unshift("Source image not added: replace the featured image before approval.");

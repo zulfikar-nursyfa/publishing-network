@@ -1,3 +1,5 @@
+import { imageMode } from "@/lib/images/providers";
+import { eligible } from "@/lib/images/editor";
 import { distinctWarnings } from "@/lib/automation/draft-checks";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -375,6 +377,8 @@ export default async function ArticlePage({ params, searchParams }) {
             submitLabel="Save changes"
           />
           <FeaturedImage
+            websiteId={article.website_id}
+            canFind={imageMode() !== "legacy" && eligible(article, null, draftJob?.status)}
             canReject={
               draftJob?.status === "succeeded" &&
               article.origin === "automated" &&

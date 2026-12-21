@@ -59,11 +59,20 @@ async function readCandidate(candidate, download) {
 
 export async function screenPhotos(context, choices, generate = generateForJob) {
   const { db, job, worker, assertControls } = context;
-  const { choice, requires_photo } = await generate(db, job, worker, {
+  const { choice, requires_photo, alt_text } = await generate(db, job, worker, {
     ...(await photoScreenRequest(context, choices)),
     assertControls,
   });
   const selected = choices[choice - 1];
+  if (selected?.source_kind === "ai_generated" && context.includeCard && !requires_photo) {
+    if (
+      !alt_text?.trim() ||
+      alt_text.trim() === context.draft.title ||
+      !(context.website.language === "ar" ? /\p{Script=Arabic}/u : /[a-z]/i).test(alt_text)
+    )
+      return null;
+    return { ...selected, alt_text: alt_text.trim() };
+  }
   // Older jobs can reach image replacement without the new verification flag.
   if (selected && !(requires_photo && selected.source_kind === "ai_generated")) return selected;
   if (!requires_photo && choices[0].source_kind === "ai_generated") return null;

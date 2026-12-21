@@ -84,6 +84,19 @@ function fixture() {
   return { db, signed, tables };
 }
 
+test("internal photos remain visible in the dashboard and WordPress preview", async () => {
+  const { db, tables } = fixture();
+  for (const path of ["feature.jpg", "inline.jpg"]) {
+    const row = tables.article_images.find((i) => i.storage_path === path);
+    row.internal_test = true;
+    const preview = await loadPreview(db, article, "en", 600);
+    assert.match(preview.image.src, /feature.jpg/);
+    assert.match(preview.content, /inline.jpg/);
+    assert.equal(wordpressPreviewPayload(article, preview).image.src, preview.image.src);
+    row.internal_test = false;
+  }
+});
+
 test("saved preview scopes all reads and sends only the chosen and placed photos", async () => {
   const { db, signed } = fixture();
   const payload = wordpressPreviewPayload(article, await loadPreview(db, article, "ar", 600));

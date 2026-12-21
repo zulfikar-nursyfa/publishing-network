@@ -74,19 +74,24 @@ export function createGeminiClient({ apiKey, fetch: fetchImpl = globalThis.fetch
     async generate(model, contents, schema, maxOutputTokens = 8192, timeoutMs = 50_000) {
       return call(model, "generateContent", generationRequest(model, contents, schema, maxOutputTokens), timeoutMs);
     },
-    async image(model, contents) {
+    async image(model, contents, maxOutputTokens = 4096) {
       return call(
         model,
         "generateContent",
         {
           contents,
-          generationConfig: { candidateCount: 1, responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "16:9" } },
+          generationConfig: {
+            candidateCount: 1,
+            maxOutputTokens,
+            responseModalities: ["IMAGE"],
+            imageConfig: { aspectRatio: "16:9" },
+          },
         },
         50_000,
       );
     },
     // Grounded search: the useful output is groundingMetadata (pages Google found), not the text.
-    async search(model, contents, maxOutputTokens = 2048) {
+    async search(model, contents, maxOutputTokens = 2048, timeoutMs = 40_000) {
       return call(
         model,
         "generateContent",
@@ -95,7 +100,7 @@ export function createGeminiClient({ apiKey, fetch: fetchImpl = globalThis.fetch
           tools: [{ google_search: {} }],
           generationConfig: { candidateCount: 1, maxOutputTokens, temperature: 0, ...thinkingConfig(model) },
         },
-        40_000,
+        timeoutMs,
       );
     },
   };

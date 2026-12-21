@@ -1,4 +1,5 @@
 import "server-only";
+import { imageMode } from "@/lib/images/providers";
 import { groundingResults } from "@/lib/ai/gemini";
 import { generateForJob } from "@/lib/ai/usage";
 import {
@@ -96,7 +97,7 @@ export async function collectStep(job, context, { read = collectEvidence } = {})
   const excludedHosts = state.unreadable_hosts ?? [];
   const candidates = state.candidate_urls.filter((url) => !isExcludedPublisher(url, excludedHosts));
   const results = await Promise.allSettled(
-    candidates.map((url) => read(url, context.sources, { robots, excludedHosts })),
+    candidates.map((url) => read(url, context.sources, { images: imageMode() === "web_test", robots, excludedHosts })),
   );
   const days = coverageWindowDays(context.website);
   const listed = storyTime(context.story);

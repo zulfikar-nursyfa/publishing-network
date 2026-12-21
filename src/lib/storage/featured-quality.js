@@ -28,7 +28,7 @@ export async function featuredPreview(bytes, { automatic = true } = {}) {
 
 // Show both extremes of the dashboard's crops alongside the original.
 // Keep a single preview per choice so its position in the model response stays unambiguous.
-export async function screeningPreview(preview, { focal_x, focal_y } = {}) {
+export async function screeningPreview(preview, { focal_x, focal_y, includeCard = false } = {}) {
   const original = Buffer.from(preview, "base64");
   const { width, height } = await sharp(original).metadata();
   // CSS object-position places the focal percentage along the overflow, not the full image.
@@ -40,13 +40,16 @@ export async function screeningPreview(preview, { focal_x, focal_y } = {}) {
     const top = Math.round(((height - h) * (focal_y ?? 50)) / 100);
     return sharp(original).extract({ left, top, width: w, height: h }).resize(target, 144, { fit: "fill" }).toBuffer();
   };
-  const [wide, square] = await Promise.all([crop(256), crop(144)]);
+  const [wide, square, card] = await Promise.all([crop(256), crop(144), includeCard ? crop(192) : null]);
   const top = height + 8;
-  const sheet = await sharp({ create: { width: 448, height: top + 144, channels: 3, background: "#eeeeee" } })
+  const sheet = await sharp({
+    create: { width: 448, height: top + (includeCard ? 296 : 144), channels: 3, background: "#eeeeee" },
+  })
     .composite([
       { input: original, top: 0, left: 0 },
       { input: wide, top, left: 16 },
       { input: square, top, left: 288 },
+      ...(includeCard ? [{ input: card, top: top + 152, left: 16 }] : []),
     ])
     .jpeg({ quality: 90 })
     .toBuffer();

@@ -84,6 +84,16 @@ const hexColor = z
   .regex(/^(#[0-9a-fA-F]{6})?$/, "Use a hex colour such as #1d4ed8")
   .default("");
 
+const imageBudget = z
+  .union([
+    z.number(),
+    z
+      .string()
+      .trim()
+      .regex(/^\d+(?:\.\d{1,2})?$/, "Enter a dollar amount with up to two decimal places"),
+  ])
+  .pipe(z.coerce.number().min(0).max(100_000).multipleOf(0.01));
+
 const websiteFields = z.object({
   name: z.string().trim().min(2, "Name is required").max(120),
   slug: z
@@ -113,6 +123,12 @@ const websiteFields = z.object({
     "Model names use letters, numbers, dots, dashes and slashes",
   ),
   monthly_ai_budget_usd: z.coerce.number().min(0, "Cannot be negative").max(100_000),
+  image_search_rounds: z
+    .union([z.number(), z.enum(["0", "1", "2"])])
+    .pipe(z.coerce.number().int().min(0).max(2))
+    .default(1),
+  image_budget_usd: imageBudget.default(0.05),
+  monthly_image_budget_usd: z.preprocess((v) => (v === "" ? null : v), imageBudget.nullable()).default(null),
   auto_select_stories: checkbox,
   brand_tagline: optionalText(200),
   brand_primary_color: hexColor,

@@ -10,11 +10,16 @@ export function staleArticleProblem(article, timezone) {
   return freshnessWarnings({ ...article, body: bodyText(article.body) }, today)[0] ?? null;
 }
 
-async function reviewConcern(db, article) {
+export function savedSafetyWarnings(article) {
   const saved = { ...article, body: bodyText(article.body) };
-  const safety = safetyWarnings(saved)[0];
+  const warnings = safetyWarnings(saved);
+  if (dosingInstructions(saved).length) warnings.push("Medicine or dose instructions");
+  return warnings;
+}
+
+async function reviewConcern(db, article) {
+  const [safety] = savedSafetyWarnings(article);
   if (safety) return safety;
-  if (dosingInstructions(saved).length) return "Medicine or dose instructions";
   // Review notes can be replaced on submission. Read the last check from the article's job.
   const { data, error } = await db
     .from("jobs")
@@ -35,7 +40,7 @@ async function reviewConcern(db, article) {
 // The caller must already have access to the article. Use a server client so
 // reuse checks include sites outside the reviewer's assignments. Never return
 // the identity, URL or title of the other article.
-export async function approvalProblem(db, article, note) {
+export async function approvalProblem(db, article, { automatic = false } = {}) {
   if (article.origin === "automated") {
     if (!article.category_id) return "Choose a category before approving this draft.";
     const category = await db
@@ -48,12 +53,9 @@ export async function approvalProblem(db, article, note) {
     if (category.error || !category.data) return "Check that this draft has an active category on this website.";
     const stale = staleArticleProblem(article, category.data.websites?.timezone);
     if (stale) return stale;
-    if (!note?.trim()) {
+    if (automatic) {
       const concern = await reviewConcern(db, article);
-      if (concern)
-        return (
-          concern.slice(0, 180) + ". Correct and re-check the article or explain what you verified in the review note."
-        );
+      if (concern) return concern;
     }
   }
   return articleImageProblem(db, article);

@@ -44,7 +44,11 @@ export async function approveIfAllowed(db, { job, website, articleId }) {
     .eq("origin", "automated")
     .is("human_edited_at", null)
     .maybeSingle();
-  if (current.error || current.data?.category_id !== categoryId || (await approvalProblem(db, current.data)))
+  if (
+    current.error ||
+    current.data?.category_id !== categoryId ||
+    (await approvalProblem(db, current.data, { automatic: true }))
+  )
     return false;
   const { data, error } = await db
     .from("articles")

@@ -32,6 +32,20 @@ test("a re-check replaces verification warnings and drops problems the edits fix
   ]);
 });
 
+test("a revised body sentence shows only the latest finding until a clean check clears it", () => {
+  const prior = ["Unsupported claim: [body] The route opened in May."];
+  const text = "The route is planned for June.";
+  const verification = {
+    passed: false,
+    issues: [],
+    checked_claims: [{ sentence: 1, supported: false, note: "No month was announced." }],
+  };
+  const fresh = checkVerification(verification, [], [], [{ field: "body", text }]);
+  const warnings = recheckedWarnings(prior, fresh, {});
+  assert.deepEqual(warnings, [`Unsupported claim: [body] ${text} (No month was announced.)`]);
+  assert.deepEqual(recheckedWarnings(warnings, [], {}), []);
+});
+
 test("unfixed category and image problems stay, and a clean re-check clears verification", () => {
   assert.deepEqual(recheckedWarnings(previous, [], { hasCategory: false, hasImage: false }), [
     "No official source and only one outlet supports the story",

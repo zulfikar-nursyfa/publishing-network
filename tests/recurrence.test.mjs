@@ -224,7 +224,7 @@ test("visual matching checks the index of currently attached files", async () =>
   records.featured_image_index.push({ hashes });
   assert(await hasVisualMatch(mockDb(records), { id: "a" }, hashes));
 });
-test("approval requires review of unresolved claims and checks the current saved text", async () => {
+test("editors can approve warnings without notes while automatic approval still checks them", async () => {
   const article = {
     origin: "automated",
     website_id: "s",
@@ -234,15 +234,14 @@ test("approval requires review of unresolved claims and checks the current saved
   };
   const records = { categories: { id: "c" }, article_images: { id: "i", image_identity: "file:x" }, matches: [] };
   const db = mockDb(records);
-  assert.match(await approvalProblem(db, article), /Medicine or dose instructions/);
-  article.body = "Updated article";
-  records.jobs = { warnings: ["Unsupported claim: an invented date"] };
-  assert.match(await approvalProblem(db, article), /review note/);
-  assert.equal(await approvalProblem(db, article, "Checked with the original transcript."), null);
-  records.jobs.warnings = ["Actions not found in the sources"];
   assert.equal(await approvalProblem(db, article), null);
+  assert.match(await approvalProblem(db, article, { automatic: true }), /Medicine or dose instructions/);
+  article.body = "Updated article";
+  records.jobs = { warnings: ["Unsupported claim: [body] an invented date"] };
+  assert.equal(await approvalProblem(db, article), null);
+  assert.match(await approvalProblem(db, article, { automatic: true }), /Unsupported claim/);
   article.body = "The match will take place on 19 December 2000.";
-  assert.match(await approvalProblem(db, article, "A note cannot refresh the date."), /Upcoming event/);
+  assert.match(await approvalProblem(db, article), /Upcoming event/);
 });
 test("automated approval requires a category and distinct image and rechecks respect protected and human edits", async () => {
   const a = { origin: "automated", status: "in_review", id: "a", website_id: "site", category_id: "c" };

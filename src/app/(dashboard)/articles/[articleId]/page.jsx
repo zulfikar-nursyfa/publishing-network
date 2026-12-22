@@ -1,6 +1,7 @@
 import { imageMode } from "@/lib/images/providers";
 import { eligible } from "@/lib/images/editor";
 import { distinctWarnings } from "@/lib/automation/draft-checks";
+import { savedSafetyWarnings } from "@/lib/automation/approval";
 import { Suspense } from "react";
 import { z } from "zod";
 import { notFound } from "next/navigation";
@@ -213,6 +214,10 @@ export default async function ArticlePage({ params, searchParams }) {
   // Only an article that never reached WordPress moves (migration 57); RLS lists the user's websites.
   const movable = editable && !article.wp_post_id && !publication;
   const warnings = distinctWarnings(draftJob?.warnings ?? []);
+  const safetyWarnings =
+    editable && article.origin === "automated"
+      ? savedSafetyWarnings(article).filter((warning) => !warnings.some((w) => w.startsWith(warning)))
+      : [];
   const [{ data: usage }, { data: signed }, { data: actors }, schedule, { data: moveTargets }, feedback] =
     await Promise.all([
       draftJob ? supabase.rpc("job_usage_summary", { target_job: draftJob.id }) : { data: null },
@@ -303,12 +308,22 @@ export default async function ArticlePage({ params, searchParams }) {
               <EditorialAlerts article={article} website={website} images={images} sources={sources} />
             </Suspense>
           ) : null}
+          {safetyWarnings.map((warning) => (
+            <Alert key={warning} tone="warning" title="Check the saved text before approval">
+              {warning}
+            </Alert>
+          ))}
           {draftJob ? (
             <Alert tone="info" title="AI draft requires editorial fact checking">
               <Link href={`/jobs/${draftJob.id}`} className="underline">
                 Review the collected source evidence and AI checks
               </Link>{" "}
               before approving this article.
+              {draftJob.checked_at ? (
+                <span className="mt-2 block">
+                  Last verification ran on {formatDateTime(draftJob.checked_at, website.timezone)}.
+                </span>
+              ) : null}
               {draftJob.status === "succeeded" ? (
                 editable ? (
                   <span className="mt-2 block">
@@ -323,6 +338,11 @@ export default async function ArticlePage({ params, searchParams }) {
               )}
             </Alert>
           ) : null}
+          {draftJob?.status === "succeeded" && warnings.some((w) => w.startsWith("Re-check stopped:")) ? (
+            <Alert tone="warning" title="Re-check stopped">
+              Earlier findings may still appear below. Open the warnings to see why the check stopped.
+            </Alert>
+          ) : null}
           {warnings.length ? (
             // Collapsed so the editor stays near the top; the summary still says how many are unmarked.
             <details className="group rounded-lg bg-card p-4 text-card-foreground sm:p-5">
@@ -335,8 +355,7 @@ export default async function ArticlePage({ params, searchParams }) {
                 <ChevronDown className="ms-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
               </summary>
               <p className="mt-3 mb-4 text-sm text-muted-foreground">
-                Mark whether each warning was right or wrong, before or after editing, to improve the checker. Marks do
-                not change what needs review.
+                Check the flagged wording against the sources. Marking warnings and adding notes are optional.
               </p>
               <WarningList jobId={draftJob.id} warnings={warnings} feedback={feedback} />
             </details>

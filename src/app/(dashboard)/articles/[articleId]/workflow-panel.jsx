@@ -173,7 +173,13 @@ export function WorkflowPanel({ articleId, status, websiteArchived, wordpressCon
         {status !== "published" ? (
           <form action={transitionAction} className="space-y-3 border-t pt-4">
             {status === "in_review" || status === "approved" || status === "draft" ? (
-              <textarea name="note" rows={2} className={inputClass} placeholder="Review note (required to reject)" />
+              <textarea
+                name="note"
+                rows={2}
+                className={inputClass}
+                aria-label="Review note"
+                placeholder="Review note (optional to approve, required to reject)"
+              />
             ) : null}
             <div className="grid grid-cols-2 gap-2">
               {status === "draft" || status === "rejected" ? (

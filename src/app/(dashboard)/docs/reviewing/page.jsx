@@ -29,13 +29,15 @@ export default function ReviewingPage() {
             unsupported detail, correct mistakes or reject the article. A warning stays useful even when it did not stop
             drafting. Warnings describe the AI draft, not your edits: after correcting the article or adding sources,
             use <strong>Save and re-check</strong> on the article. It reads the article&apos;s current sources,
-            fact-checks the saved text and replaces the old verification warnings. For an untouched draft, use <strong>Re-check saved draft</strong> to check it without submitting edits.
+            fact-checks the saved text and replaces the old verification warnings. A revised sentence can still be
+            flagged if the sources support only part of it. If the re-check stops, earlier findings can remain.
+            For an untouched draft, use <strong>Re-check saved draft</strong> to check it without submitting edits.
             The system can fill a missing image or replace a duplicate or undersized image on an untouched automated draft. It screens
             each generated illustration and may try once more if rejected. An editor&apos;s image choice stays in place. When a warning says <strong>Re-check could not read</strong> a page (some sites refuse
             automated reading), open the page yourself and use <strong>Paste the page&apos;s text instead</strong> under
             that warning: the text is kept for that source and the article is re-checked against it.
             <span className="mt-2 block">
-              Mark each warning <strong>Warning was right</strong> or <strong>Warning was wrong</strong>, on the article
+              You can mark a warning <strong>Warning was right</strong> or <strong>Warning was wrong</strong> on the article
               or its job, with a note when only part of it is wrong (&quot;20 is in the source as twenty; 90 is a real
               conversion&quot;). You can mark before or after editing: the mark is saved with the text the warning was
               about. Marks build the checker&apos;s test set; they do not change what needs review or let an article
@@ -45,8 +47,8 @@ export default function ReviewingPage() {
           </Step>
           <Step title="Check safety and timing">
             For an automated draft with unresolved verification or safety concerns, correct the text and use{" "}
-            <strong>Save and re-check</strong>. If you verified the flagged wording independently, record the evidence
-            in the review note before approval. Check medicine instructions, dietary promises and cooking temperatures
+            <strong>Save and re-check</strong>. If you verified the flagged wording independently, you can record the
+            evidence in an optional review note. Check medicine instructions, dietary promises and cooking temperatures
             against authoritative guidance. Update expired deadlines and event previews before approval. The system
             checks them again before sending a new post to WordPress.
           </Step>
@@ -83,7 +85,8 @@ export default function ReviewingPage() {
             The one-time preview expires after five minutes if unopened. Homepage cards and category pages use their own layouts.
           </Step>
           <Step title="Approve or explain a rejection">
-            Use <Path>Review and publish → Approve</Path> when it is ready. <strong>Reject</strong> requires a Review
+            Use <Path>Review and publish → Approve</Path> when it is ready. You can approve without a note even if
+            warnings remain. <strong>Reject</strong> requires a review
             note explaining why.
           </Step>
         </Steps>

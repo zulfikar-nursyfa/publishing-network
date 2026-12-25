@@ -29,6 +29,7 @@ const serverEnvSchema = z.object({
   // e.g. "Publishing Network <alerts@cosmosprcampaign.com>". Without both, alerts are not sent.
   RESEND_API_KEY: z.string().optional(),
   ALERT_EMAIL_FROM: z.string().optional(),
+  CAMPAIGN_RESEND_API_KEY: z.string().optional(),
   // X app keys ("API Key and Secret" in the X developer portal). Each website's account signs in to
   // this app from its settings; the callback URL <app URL>/api/social/callback/x must be allowed.
   X_API_KEY: z.string().optional(),

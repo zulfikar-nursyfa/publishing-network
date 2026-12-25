@@ -12,7 +12,7 @@ Internal dashboard for running a network of WordPress news sites (English and Ar
 
 ## Email automation
 
-Apply [migration 84](supabase/migrations/84_email_campaigns.sql) after 83 and deploy to Vercel. Administrators and super administrators can open **Administration → Email automation** at `/emails`. Each draft or send belongs to an active website. Recipient names and addresses stay in the admin-only campaign record.
+Apply [migration 84](supabase/migrations/84_email_campaigns.sql) followed by [migration 85](supabase/migrations/85_optional_email_website.sql) before deploying to Vercel. Administrators and super administrators can open **Administration → Email automation** at `/emails`. Composing and sending emails requires no website. Recipient names and addresses stay in the admin-only campaign record.
 
 Verify `cosmoscreators.de` in Resend for `Cosmos Creators <Contact@cosmoscreators.de>`. Production uses `APP_ENV=production`, Vercel's production environment, `CRON_SECRET` and `RESEND_API_KEY`. Set `CAMPAIGN_RESEND_API_KEY` only if the sending account differs from the alerts account. Preview and local deployments can save drafts but cannot send.
 

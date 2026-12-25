@@ -7,11 +7,10 @@ import { Alert, Card, Field, buttonClass, inputClass } from "@/components/ui";
 import { formatRecipients, MAX_RECIPIENTS, personalize, readRecipients } from "@/lib/email/message";
 import { importRecipients } from "@/lib/email/import";
 
-export function Composer({ initial, sites, userEmail, canSend, cron }) {
+export function Composer({ initial, userEmail, canSend, cron }) {
   const [state, action, pending] = useActionStateWithNotice(saveCampaign, {});
   const [subject, setSubject] = useState(initial.subject ?? "");
   const [body, setBody] = useState(initial.body ?? "");
-  const [website, setWebsite] = useState(initial.website_id ?? (sites.length === 1 ? sites[0].id : ""));
   const [recipients, setRecipients] = useState(formatRecipients(initial.recipients ?? []));
   const [scheduled, setScheduled] = useState(initial.scheduled ?? "");
   const [deadline, setDeadline] = useState(initial.deadline ?? "");
@@ -48,7 +47,7 @@ export function Composer({ initial, sites, userEmail, canSend, cron }) {
     <form
       method="post"
       onSubmit={(event) => {
-        // Keep the selected site and preview recipient after a test or validation error.
+        // Keep the preview recipient after a test or validation error.
         event.preventDefault();
         const data = new FormData(event.currentTarget, event.nativeEvent.submitter);
         startTransition(() => action(data));
@@ -57,27 +56,9 @@ export function Composer({ initial, sites, userEmail, canSend, cron }) {
     >
       <input type="hidden" name="campaign_id" value={initial.id} />
       <input type="hidden" name="version" value={initial.updated_at ?? ""} />
-      <input type="hidden" name="website_id" value={website} />
       <div className="grid min-w-0 gap-4">
         <Card title="Message">
           <div className="space-y-4">
-            <Field label="Website" htmlFor="site">
-              <select
-                id="site"
-                className={inputClass}
-                required
-                value={website}
-                disabled={!!initial.website_id}
-                onChange={(e) => setWebsite(e.target.value)}
-              >
-                <option value="">Choose a website</option>
-                {sites.map((site) => (
-                  <option key={site.id} value={site.id}>
-                    {site.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
             <Field label="Subject" htmlFor="subject">
               <input
                 id="subject"

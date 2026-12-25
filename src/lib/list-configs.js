@@ -145,7 +145,6 @@ export const emailList = {
   defaultSort: "updated",
   search: ["subject"],
   filters: {
-    website,
     status: enumFilter("Status", ["all", "draft", "scheduled", "sending", "accepted", "failed", "cancelled"], "status"),
   },
 };

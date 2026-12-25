@@ -1,4 +1,4 @@
--- Disposable database after migration 84.
+-- Disposable database after migration 85.
 begin;
 insert into auth.users(id,email) values
   ('00000000-0000-4000-8000-000000000841','editor@test.invalid'),
@@ -11,7 +11,8 @@ insert into public.websites(id,name,slug,domain) values
 insert into public.website_members(website_id,user_id) values
   ('10000000-0000-4000-8000-000000000841','00000000-0000-4000-8000-000000000841');
 insert into public.email_campaigns(website_id,subject,body,recipients,status,scheduled_for,due_at,expires_at)
-select '10000000-0000-4000-8000-000000000841','Greeting','Hello','[{"name":"Nora","email":"nora@test.invalid"}]',
+select case when t > now() then '10000000-0000-4000-8000-000000000841'::uuid end,
+  'Greeting','Hello','[{"name":"Nora","email":"nora@test.invalid"}]',
   'scheduled',t,t,t+interval '1 hour' from (values(now()),(now()+interval '1 hour')) as slots(t);
 
 set local role authenticated;
@@ -32,6 +33,7 @@ do $$
 declare job public.email_campaigns; next_job public.email_campaigns;
 begin
   select * into strict job from public.claim_email_campaign();
+  assert job.website_id is null and job.last_error is null, 'A campaign without a website must be claimable';
   assert job.status='sending' and job.lease is not null and job.recipient_count=1;
   assert not exists(select from public.claim_email_campaign()), 'No overlap or early delivery';
   update public.email_campaigns set due_at=now()-interval '1 second' where id=job.id;

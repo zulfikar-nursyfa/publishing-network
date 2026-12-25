@@ -7,7 +7,6 @@ import { requireAdmin } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 import { postEmail } from "@/lib/alerts/email";
 import { serverEnv } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { campaignValues, messageFor } from "@/lib/email/message";
 import { campaignKey, sendDueEmails } from "@/lib/email/send";
@@ -16,7 +15,6 @@ const formSchema = z.object({
   intent: z.enum(["draft", "test", "schedule", "now"]),
   campaign_id: z.uuid(),
   version: z.string().max(40),
-  website_id: z.uuid(),
   subject: z.string().max(200),
   body: z.string().max(20000),
   recipients: z.string().max(400000),
@@ -27,18 +25,9 @@ const formSchema = z.object({
 export async function saveCampaign(_previous, formData) {
   const user = await requireAdmin();
   const parsed = formSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { error: "Check the website, message and recipient fields." };
+  if (!parsed.success) return { error: "Check the message and recipient fields." };
   const input = parsed.data;
-  const { campaign_id: id, website_id, intent, version } = input;
-  const db = await createClient();
-  const { data: site, error: siteError } = await db
-    .from("websites")
-    .select("id")
-    .eq("id", website_id)
-    .is("archived_at", null)
-    .maybeSingle();
-  if (siteError || !site) return { error: "Choose an active website." };
-
+  const { campaign_id: id, intent, version } = input;
   const key = campaignKey();
   if (intent !== "draft" && !key) return { error: "Sending requires a Resend key on the production deployment." };
   if (intent === "test") {
@@ -67,8 +56,12 @@ export async function saveCampaign(_previous, formData) {
   if (error) return { error };
   const table = createAdminClient().from("email_campaigns");
   const query = version
-    ? table.update(values).eq("id", id).eq("website_id", website_id).eq("status", "draft").eq("updated_at", version)
-    : table.insert({ ...values, id, website_id, created_by: user.id });
+    ? table
+        .update({ ...values, website_id: null })
+        .eq("id", id)
+        .eq("status", "draft")
+        .eq("updated_at", version)
+    : table.insert({ ...values, id, created_by: user.id });
   const { data, error: writeError } = await query.select("id").maybeSingle();
   if (writeError || !data)
     return { error: "Could not save this email. Check for a newer version in Email automation before trying again." };

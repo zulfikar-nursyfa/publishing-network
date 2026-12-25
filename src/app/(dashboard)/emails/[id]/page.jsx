@@ -9,7 +9,6 @@ import { newYearDraft } from "@/lib/email/greeting";
 import { SENDER } from "@/lib/email/message";
 import { campaignKey } from "@/lib/email/send";
 import { serverEnv } from "@/lib/env";
-import { allRows } from "@/lib/list-query";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULT_TIMEZONE, toLocalInput } from "@/lib/schedule";
 import { CampaignStatus } from "../status";
@@ -26,14 +25,11 @@ export default async function CampaignPage({ params, searchParams }) {
   if (id !== "new" && !z.uuid().safeParse(id).success) notFound();
   const db = await createClient();
   const { data: campaign, error } =
-    id === "new" ? {} : await db.from("email_campaigns").select("*, websites(name)").eq("id", id).maybeSingle();
+    id === "new" ? {} : await db.from("email_campaigns").select("*").eq("id", id).maybeSingle();
   if (error) throw new Error("Could not load email");
   if (id !== "new" && !campaign) notFound();
 
   if (!campaign || campaign.status === "draft") {
-    const sites = await allRows(() =>
-      db.from("websites").select("id,name").is("archived_at", null).order("name").order("id"),
-    );
     const greeting = (await searchParams).template === "new-year";
     const initial = campaign
       ? { ...campaign, scheduled: local(campaign.scheduled_for), deadline: local(campaign.expires_at) }
@@ -41,18 +37,13 @@ export default async function CampaignPage({ params, searchParams }) {
     return (
       <>
         <PageHeader back={back} title={campaign ? "Edit draft" : "New email"} description={`From ${SENDER}`} />
-        {sites.length && (!campaign || sites.some((site) => site.id === campaign.website_id)) ? (
-          <Composer
-            key={initial.id}
-            initial={initial}
-            sites={sites}
-            userEmail={user.email}
-            canSend={!!campaignKey()}
-            cron={!!serverEnv().CRON_SECRET}
-          />
-        ) : (
-          <Alert tone="warning">An active website is required to compose this email.</Alert>
-        )}
+        <Composer
+          key={initial.id}
+          initial={initial}
+          userEmail={user.email}
+          canSend={!!campaignKey()}
+          cron={!!serverEnv().CRON_SECRET}
+        />
       </>
     );
   }
@@ -62,7 +53,7 @@ export default async function CampaignPage({ params, searchParams }) {
       <PageHeader
         back={back}
         title={campaign.subject}
-        description={`${campaign.websites.name} · From ${SENDER}`}
+        description={`From ${SENDER}`}
         actions={<CampaignStatus campaign={campaign} />}
       />
       <div className="grid items-start gap-4 lg:grid-cols-[21rem_1fr]">

@@ -5,7 +5,8 @@ import { newYearDraft } from "@/lib/email/greeting";
 import { DEFAULT_TIMEZONE, toLocalInput } from "@/lib/schedule";
 import { createClient } from "@/lib/supabase/server";
 import { emailList } from "@/lib/list-configs";
-import { listContext, readList } from "@/lib/lists";
+import { parseListParams } from "@/lib/list-params";
+import { readList } from "@/lib/lists";
 import { ListToolbar } from "@/components/list-controls";
 import { ListResults } from "@/components/list-results";
 import { ButtonLink, PageHeader, formatDateTime } from "@/components/ui";
@@ -16,18 +17,17 @@ export const metadata = { title: "Email automation" };
 export default async function EmailPage({ searchParams }) {
   await requireAdmin();
   const db = await createClient();
-  const { state, websites } = await listContext(db, await searchParams, emailList);
+  const state = parseListParams(await searchParams, emailList);
   const result = await readList(
     () =>
       db
         .from("email_campaigns")
-        .select("id,website_id,subject,status,scheduled_for,updated_at,recipient_count,accepted_count,last_error", {
+        .select("id,subject,status,scheduled_for,updated_at,recipient_count,accepted_count,last_error", {
           count: "exact",
         }),
     state,
     "Africa/Cairo",
   );
-  const names = new Map(websites.map((site) => [site.id, site.name]));
   return (
     <>
       <PageHeader
@@ -47,7 +47,7 @@ export default async function EmailPage({ searchParams }) {
           </>
         }
       />
-      <ListToolbar path="/emails" state={state} websites={websites} searchLabel="Search subjects" />
+      <ListToolbar path="/emails" state={state} searchLabel="Search subjects" />
       <ListResults
         path="/emails"
         result={result}
@@ -67,7 +67,7 @@ export default async function EmailPage({ searchParams }) {
                     {row.subject}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {names.get(row.website_id)} · {row.status === "scheduled" ? "Send" : "Updated"}{" "}
+                    {row.status === "scheduled" ? "Send" : "Updated"}{" "}
                     {formatDateTime(row.status === "scheduled" ? row.scheduled_for : row.updated_at, "Africa/Cairo")}
                   </p>
                 </div>

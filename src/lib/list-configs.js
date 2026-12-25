@@ -140,6 +140,15 @@ export const userList = {
     website: uuidFilter("Assigned website", "website_members.website_id"),
   },
 };
+export const emailList = {
+  sorts: { updated: "updated_at", scheduled: "scheduled_for", subject: "subject" },
+  defaultSort: "updated",
+  search: ["subject"],
+  filters: {
+    website,
+    status: enumFilter("Status", ["all", "draft", "scheduled", "sending", "accepted", "failed", "cancelled"], "status"),
+  },
+};
 export const alertList = {
   sorts: { created: "created_at", kind: "kind" },
   defaultSort: "created",

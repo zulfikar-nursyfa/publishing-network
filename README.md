@@ -10,6 +10,16 @@ Internal dashboard for running a network of WordPress news sites (English and Ar
 | Scheduling | Vercel Cron calling protected `/api/cron/*` routes |
 | AI generation | Gemini API with resumable draft jobs, usage estimates and budget reservations |
 
+## Email automation
+
+Apply [migration 84](supabase/migrations/84_email_campaigns.sql) after 83 and deploy to Vercel. Administrators and super administrators can open **Administration → Email automation** at `/emails`. Each draft or send belongs to an active website. Recipient names and addresses stay in the admin-only campaign record.
+
+Verify `cosmoscreators.de` in Resend for `Cosmos Creators <Contact@cosmoscreators.de>`. Production uses `APP_ENV=production`, Vercel's production environment, `CRON_SECRET` and `RESEND_API_KEY`. Set `CAMPAIGN_RESEND_API_KEY` only if the sending account differs from the alerts account. Preview and local deployments can save drafts but cannot send.
+
+Paste addresses or upload UTF-8 CSV with an `email` column and optional `name` column. Each email supports up to 1,000 unique addresses. Use `{{name}}` in the subject or message when all recipients have names. **Send test to me** uses your dashboard account. To check scheduling, schedule a message addressed only to yourself a few minutes ahead in Cairo time.
+
+Vercel runs `/api/cron/emails` every minute. **Send now** starts the same worker immediately. Each batch of up to 100 individual messages has its own retry key. The worker tries a batch up to three times, stopping at the selected cutoff or after 23 hours. Cancellation stops unclaimed batches. Check Resend for delivery, bounces or uncertain results before resending.
+
 ## Editorial quality rollout
 
 Apply migrations 77 through 83 in order before deploying the dashboard. Migration 77 extends the featured image lock to articles on the same site and checks existing reuse on approval. It leaves existing articles and media intact. New uploads require 1200 × 675 pixels or larger. Automatic illustrations incur a visual screening call before attachment. Health Network research requires quote-backed evidence from two independent publishers after one additional search and goes to human review.

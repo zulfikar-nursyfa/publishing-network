@@ -15,6 +15,7 @@ import {
   KeyRound,
   LayoutDashboard,
   ListChecks,
+  Mail,
   Settings,
   LogOut,
   Menu,
@@ -69,6 +70,7 @@ const NAV = [
     items: [
       { href: "/niches", label: "Niches", icon: Layers, adminOnly: true },
       { href: "/users", label: "Users", icon: Users, adminOnly: true },
+      { href: "/emails", label: "Email automation", icon: Mail, adminOnly: true },
       { href: "/pipeline", label: "Pipeline health", icon: ChartNoAxesCombined, adminOnly: true },
       { href: "/costs", label: "Costs", icon: Receipt, adminOnly: true },
       { href: "/network", label: "Network settings", icon: Settings, adminOnly: true, exact: true },

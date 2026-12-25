@@ -49,7 +49,7 @@ test("drafts never run, personalized messages stay private and Cairo deadlines a
     assert.ok(result(bad).error);
   const named = result({ recipients: "Al $& <a@example.org>", subject: "Hi {{name}}", body: "For {{name}}" }).values;
   assert.deepEqual(messageFor(named, named.recipients[0]), {
-    from: "Cosmos Creators <Contact@cosmoscreators.de>",
+    from: "Cosmos Creators <contact@cosmoscreators.de>",
     to: ["a@example.org"],
     subject: "Hi Al $&",
     text: "For Al $&",

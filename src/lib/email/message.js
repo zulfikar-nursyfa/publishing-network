@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_TIMEZONE, toLocalInput, zonedTimeToUtc } from "@/lib/schedule";
 
-export const SENDER = "Cosmos Creators <Contact@cosmoscreators.de>";
+export const SENDER = "Cosmos Creators <contact@cosmoscreators.de>";
 export const MAX_RECIPIENTS = 1000;
 const email = z.email().max(254);
 const validName = z

@@ -4,13 +4,17 @@ import { startTransition, useMemo, useState } from "react";
 import { saveCampaign } from "@/app/actions/emails";
 import { SubmitButton, useActionStateWithNotice } from "@/components/form-controls";
 import { Alert, Card, Field, buttonClass, inputClass } from "@/components/ui";
-import { formatRecipients, MAX_RECIPIENTS, personalize, readRecipients } from "@/lib/email/message";
+import { emailDirection, formatRecipients, MAX_RECIPIENTS, personalize, readRecipients } from "@/lib/email/message";
 import { importRecipients } from "@/lib/email/import";
 
 export function Composer({ initial, userEmail, canSend, cron }) {
   const [state, action, pending] = useActionStateWithNotice(saveCampaign, {});
   const [subject, setSubject] = useState(initial.subject ?? "");
   const [body, setBody] = useState(initial.body ?? "");
+  const [language, setLanguage] = useState(
+    () => initial.language ?? (/\p{Script=Arabic}/u.test(subject + body) ? "ar" : "en"),
+  );
+  const dir = emailDirection(language);
   const [recipients, setRecipients] = useState(formatRecipients(initial.recipients ?? []));
   const [scheduled, setScheduled] = useState(initial.scheduled ?? "");
   const [deadline, setDeadline] = useState(initial.deadline ?? "");
@@ -59,11 +63,24 @@ export function Composer({ initial, userEmail, canSend, cron }) {
       <div className="grid min-w-0 gap-4">
         <Card title="Message">
           <div className="space-y-4">
+            <Field label="Email language" htmlFor="language">
+              <select
+                id="language"
+                name="language"
+                className={inputClass}
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+              >
+                <option value="en">English (left to right)</option>
+                <option value="ar">Arabic (right to left)</option>
+              </select>
+            </Field>
             <Field label="Subject" htmlFor="subject">
               <input
                 id="subject"
                 name="subject"
-                dir="auto"
+                lang={language}
+                dir={dir}
                 className={inputClass}
                 value={subject}
                 required
@@ -76,7 +93,8 @@ export function Composer({ initial, userEmail, canSend, cron }) {
                 id="body"
                 name="body"
                 className={inputClass}
-                dir="auto"
+                lang={language}
+                dir={dir}
                 value={body}
                 rows={7}
                 maxLength={20000}
@@ -227,12 +245,13 @@ export function Composer({ initial, userEmail, canSend, cron }) {
               ))}
             </select>
           )}
-          <div className="my-4 space-y-3 break-words text-sm">
-            <h3 dir="auto" className="font-semibold">
-              {personalize(subject, preview?.name || "{{name}}") || "Subject"}
+          <div lang={language} dir={dir} className="my-4 space-y-3 break-words text-sm">
+            <h3 className="font-semibold">
+              {personalize(subject, preview?.name || "{{name}}") || (language === "ar" ? "الموضوع" : "Subject")}
             </h3>
-            <p dir="auto" className="max-h-72 overflow-auto whitespace-pre-wrap leading-relaxed">
-              {personalize(body, preview?.name || "{{name}}") || "Your message will appear here."}
+            <p className="max-h-72 overflow-auto whitespace-pre-wrap leading-7">
+              {personalize(body, preview?.name || "{{name}}") ||
+                (language === "ar" ? "ستظهر رسالتك هنا." : "Your message will appear here.")}
             </p>
           </div>
           <div className="space-y-2 border-t pt-4">

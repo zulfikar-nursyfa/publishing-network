@@ -1,4 +1,4 @@
--- Disposable database after migration 85.
+-- Disposable database after migration 86.
 begin;
 insert into auth.users(id,email) values
   ('00000000-0000-4000-8000-000000000841','editor@test.invalid'),
@@ -14,6 +14,7 @@ insert into public.email_campaigns(website_id,subject,body,recipients,status,sch
 select case when t > now() then '10000000-0000-4000-8000-000000000841'::uuid end,
   'Greeting','Hello','[{"name":"Nora","email":"nora@test.invalid"}]',
   'scheduled',t,t,t+interval '1 hour' from (values(now()),(now()+interval '1 hour')) as slots(t);
+update public.email_campaigns set language='ar' where website_id is null;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000841',true);
@@ -34,6 +35,7 @@ declare job public.email_campaigns; next_job public.email_campaigns;
 begin
   select * into strict job from public.claim_email_campaign();
   assert job.website_id is null and job.last_error is null, 'A campaign without a website must be claimable';
+  assert job.language='ar', 'The worker must receive the selected language';
   assert job.status='sending' and job.lease is not null and job.recipient_count=1;
   assert not exists(select from public.claim_email_campaign()), 'No overlap or early delivery';
   update public.email_campaigns set due_at=now()-interval '1 second' where id=job.id;

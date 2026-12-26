@@ -15,6 +15,7 @@ const formSchema = z.object({
   intent: z.enum(["draft", "test", "schedule", "now"]),
   campaign_id: z.uuid(),
   version: z.string().max(40),
+  language: z.enum(["en", "ar"]),
   subject: z.string().max(200),
   body: z.string().max(20000),
   recipients: z.string().max(400000),
@@ -40,7 +41,7 @@ export async function saveCampaign(_previous, formData) {
       return { error: "Enter a subject and message and check your account email." };
     try {
       const test = messageFor(
-        { ...input, subject: `[Test] ${input.subject}` },
+        { ...input, subject: `${input.language === "ar" ? "[اختبار]" : "[Test]"} ${input.subject}` },
         { email: user.email, name: user.profile.full_name || "Test" },
       );
       await postEmail([test], key);

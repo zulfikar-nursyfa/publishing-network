@@ -48,12 +48,28 @@ test("drafts never run, personalized messages stay private and Cairo deadlines a
   ])
     assert.ok(result(bad).error);
   const named = result({ recipients: "Al $& <a@example.org>", subject: "Hi {{name}}", body: "For {{name}}" }).values;
-  assert.deepEqual(messageFor(named, named.recipients[0]), {
+  assert.deepEqual(messageFor({ ...named, language: null }, named.recipients[0]), {
     from: "Cosmos Creators <contact@cosmoscreators.de>",
     to: ["a@example.org"],
     subject: "Hi Al $&",
     text: "For Al $&",
   });
+});
+
+test("campaigns preserve language, escape personalized HTML and keep plain text", () => {
+  const body = "أهلاً {{name}}،\r\n\r\n<b>2027</b>";
+  const { values } = campaignValues(
+    { ...greeting, intent: "draft", body, recipients: "Al & Sam <a@example.org>" },
+    now,
+  );
+  assert.equal(values.language, "ar");
+  const arabic = messageFor(values, values.recipients[0]);
+  assert.equal(arabic.text, "أهلاً Al & Sam،\r\n\r\n<b>2027</b>");
+  assert.match(arabic.html, /lang="ar" dir="rtl" style="direction:rtl;text-align:right/);
+  assert.ok(arabic.html.includes("أهلاً Al &amp; Sam،<br><br>&lt;b&gt;2027&lt;/b&gt;"));
+  const english = messageFor({ ...values, language: "en", body: "Hi {{name}}" }, values.recipients[0]);
+  assert.match(english.html, /lang="en" dir="ltr" style="direction:ltr;text-align:left/);
+  assert.equal(english.text, "Hi Al & Sam");
 });
 
 test("protected cron and immediate sends share batch progress, stable retries and cutoff", async (t) => {
@@ -119,6 +135,7 @@ test("protected cron and immediate sends share batch progress, stable retries an
   assert.equal(campaign.status, "accepted");
   assert.equal(campaign.accepted_count, 101);
   assert.equal(posts.length, 3);
+  assert.match(posts[0].messages[0].html, /lang="ar" dir="rtl"/);
   assert.deepEqual(posts[0], posts[1]);
   assert.notEqual(posts[1].key, posts[2].key);
   assert.deepEqual(

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { escapeHtml } from "@/lib/publishing/content";
 import { DEFAULT_TIMEZONE, toLocalInput, zonedTimeToUtc } from "@/lib/schedule";
 
 export const SENDER = "Cosmos Creators <contact@cosmoscreators.de>";
@@ -42,13 +43,23 @@ export function personalize(text, name) {
   return text.replaceAll("{{name}}", () => name);
 }
 
-export function messageFor({ subject, body }, person) {
-  return {
+export function emailDirection(language) {
+  return language === "ar" ? "rtl" : language === "en" ? "ltr" : "auto";
+}
+
+export function messageFor({ subject, body, language }, person) {
+  const message = {
     from: SENDER,
     to: [person.email],
     subject: personalize(subject, person.name),
     text: personalize(body, person.name),
   };
+  const dir = emailDirection(language);
+  if (dir === "auto") return message;
+  const align = dir === "rtl" ? "right" : "left";
+  const content = escapeHtml(message.text).replace(/\r\n?|\n/g, "<br>");
+  message.html = `<div lang="${language}" dir="${dir}" style="direction:${dir};text-align:${align};font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:1.75;overflow-wrap:anywhere">${content}</div>`;
+  return message;
 }
 
 function cairoTime(value) {
@@ -58,7 +69,7 @@ function cairoTime(value) {
   return toLocalInput(utc, DEFAULT_TIMEZONE) === value ? utc : null;
 }
 
-export function campaignValues({ subject, body, recipients, scheduled, deadline, intent }, now = new Date()) {
+export function campaignValues({ language, subject, body, recipients, scheduled, deadline, intent }, now = new Date()) {
   const draft = intent === "draft";
   const later = intent === "schedule";
   if (!subject.trim() || subject.length > 200 || /[\r\n\0]/.test(subject))
@@ -83,6 +94,7 @@ export function campaignValues({ subject, body, recipients, scheduled, deadline,
   }
   return {
     values: {
+      language,
       subject: subject.trim(),
       body,
       recipients: people,

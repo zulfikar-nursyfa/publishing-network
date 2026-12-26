@@ -6,7 +6,7 @@ import { ActionForm, SubmitButton } from "@/components/form-controls";
 import { Alert, Card, PageHeader, formatDateTime } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { newYearDraft } from "@/lib/email/greeting";
-import { SENDER } from "@/lib/email/message";
+import { emailDirection, SENDER } from "@/lib/email/message";
 import { campaignKey } from "@/lib/email/send";
 import { serverEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -47,12 +47,17 @@ export default async function CampaignPage({ params, searchParams }) {
       </>
     );
   }
-  const { status, accepted_count, recipient_count } = campaign;
+  const { status, accepted_count, recipient_count, language } = campaign;
+  const dir = emailDirection(language);
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader
         back={back}
-        title={campaign.subject}
+        title={
+          <span lang={language} dir={dir} className="block">
+            {campaign.subject}
+          </span>
+        }
         description={`From ${SENDER}`}
         actions={<CampaignStatus campaign={campaign} />}
       />
@@ -97,7 +102,7 @@ export default async function CampaignPage({ params, searchParams }) {
         </Card>
         <div className="grid min-w-0 gap-4">
           <Card title="Message">
-            <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed">
+            <p lang={language} dir={dir} className="whitespace-pre-wrap break-words leading-7">
               {campaign.body}
             </p>
           </Card>

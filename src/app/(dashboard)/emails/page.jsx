@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { newYearDraft } from "@/lib/email/greeting";
+import { emailDirection } from "@/lib/email/message";
 import { DEFAULT_TIMEZONE, toLocalInput } from "@/lib/schedule";
 import { createClient } from "@/lib/supabase/server";
 import { emailList } from "@/lib/list-configs";
@@ -22,7 +23,7 @@ export default async function EmailPage({ searchParams }) {
     () =>
       db
         .from("email_campaigns")
-        .select("id,subject,status,scheduled_for,updated_at,recipient_count,accepted_count,last_error", {
+        .select("id,language,subject,status,scheduled_for,updated_at,recipient_count,accepted_count,last_error", {
           count: "exact",
         }),
     state,
@@ -63,7 +64,7 @@ export default async function EmailPage({ searchParams }) {
                 className="grid items-center gap-3 px-4 py-4 text-sm hover:bg-muted/50 focus-visible:outline-offset-[-3px] sm:grid-cols-[1fr_auto_auto] sm:gap-6"
               >
                 <div className="min-w-0">
-                  <p dir="auto" className="truncate font-medium">
+                  <p lang={row.language} dir={emailDirection(row.language)} className="truncate font-medium">
                     {row.subject}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
